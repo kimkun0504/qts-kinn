@@ -133,3 +133,13 @@ Written before either is read.
    cell that passed, and this one failed its early test on the weekly t. It is read anyway,
    as a lead and not as a pass: 2018 to 2022 had been partly seen from the buyer's side, so
    2023 is the only recent period that is new. Whatever it shows, the verdict above stands.
+
+**Results of the addendum, 2026-11-30 17:18 ET.** (1a) The 20 worst trades are stocks that kept
+rising (GDC, KOSS, DWAC and others); their short prices are within a few percent of the last
+trade before 09:28. No wrong prints. (1b) The low of the entry minute is 0.5% to 1.5% under
+the minute's last trade, by group. (1c) In REPORT.md: the 5% orders fill on a third to
+four-fifths of trades and the 10% orders on an eighth to two-thirds; the unfilled trades lose
+2% to 27% on average. Reading (1) also
+printed, for `up50 small close`, the mean without the best 5% of trades (1.4% in the search
+years) and the sum of the five worst trades; not in the addendum, the same cell, no new
+trial. (2) 2023: +4.96% on 49 trades, weekly t 1.17. 39 trials in all.

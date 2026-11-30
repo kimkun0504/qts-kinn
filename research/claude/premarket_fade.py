@@ -139,6 +139,7 @@ def trade(
     later = np.flatnonzero((np.arange(len(minute)) > e) & (minute < CLOSE))
     after_ten = np.flatnonzero((minute >= TEN) & (minute < CLOSE))
     row = {"entry": entry, "last": float(price[before[-1]]), "entry_dollars": float(price[e] * volume[e]),
+        "entry_last": float(price[e]),
            "pre_dollars": float(np.dot(price[before], volume[before])),
            "ten": 1 - (float(high[after_ten[0]]) if len(after_ten) else official) / entry,
            "ten_auction": not len(after_ten), "close": 1 - official / entry, "close_auction": True}  # fmt: skip
