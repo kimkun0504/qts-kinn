@@ -6,8 +6,13 @@ them; where it is positive (companies of $50M to $300M up 50% or more, +0.7% to 
 trade) it is not steady enough. Most trades win a little and a few lose several times the
 position. One cell of 36 met the search bar, a different trade from the owner's: a company of
 $50M to $300M up 50% or more, held short to the close. It failed its test on 2005 to 2009, so
-it is a lead and not a result.** 39 trials.
-The holdout is untouched.
+it is a lead and not a result.**
+
+**Bought back within ten minutes (the owner's correction, read the same evening): all 42
+cells lose in the search years, 0 of 8 years positive in most. Nothing went to a test.** The
+stock does dip on most mornings, but the mornings it does not cost more than the dips pay.
+
+81 trials in all. The holdout is untouched.
 
 Plan, universe, fills and costs: [HYPOTHESIS.md](HYPOTHESIS.md). Code:
 `research/claude/premarket_fade.py`. Full sessions only, 2005-01-03 to 2023-10-13: 10,122
@@ -79,10 +84,66 @@ By year in the tests: 2005 +4.4%, 2006 +2.9%, 2007 −1.4%, 2008 +5.5%, 2009 +3.
   open is among the hardest stocks to borrow. There is no stock-loan data on disk for any
   year. If the shares cannot be had at 09:28 on most of these mornings, there is no trade.
 
+## Bought back within ten minutes (addendum of 17:32 ET, 42 cells)
+
+The owner's correction: the trade is meant to be over by about 09:38, buying the dip that
+profit-taking makes at the open. Same signals and the same short at the low of the 09:28
+minute. Seven ways out: the opening auction; 09:31, 09:35 or 09:38 at the high of that
+minute; a resting buy order 3%, 5% or 10% under the short price, bought back at 09:38 if it
+has not filled. Search years 2010 to 2017, mean a trade after costs.
+
+| Move before the open | Company | Trades | Open | 09:31 | 09:35 | 09:38 | Dip 3% | Dip 5% | Dip 10% |
+|---|---|---|---|---|---|---|---|---|---|
+| 20% to 50% | under $50M | 580 | −1.18% | −5.16% | −5.24% | −5.07% | −2.78% | −3.31% | −4.36% |
+| | $50M to $300M | 760 | −0.79% | −2.61% | −2.69% | −2.34% | −1.31% | −1.63% | −2.13% |
+| | $300M and over | 898 | −0.50% | −1.38% | −1.07% | −0.90% | −0.66% | −0.83% | −0.84% |
+| 50% or more | under $50M | 210 | −1.66% | −7.71% | −5.87% | −5.74% | −3.88% | −3.91% | −3.98% |
+| | $50M to $300M | 194 | −1.28% | −2.90% | −1.64% | −1.13% | −1.13% | −0.81% | −0.76% |
+| | $300M and over | 133 | −0.60% | −1.70% | −0.64% | −0.37% | −0.35% | −0.18% | −0.31% |
+
+No cell meets the bar; every one is negative, and 35 of the 42 are negative in all eight
+years. The test years were not read for these cells.
+
+**The dip is there on most mornings.** Between the short and 09:38 the lowest trade is a
+median 5.0% under the short price in companies under $50M up 20% to 50%, and 2.9% under in
+$50M to $300M. A 3% order fills on 67% and 49% of those mornings.
+
+**The other mornings cost more.** In the smallest companies the 3% order made 2.7% on the two
+mornings in three it filled and lost 13.7% on the third, bought back at 09:38. In $50M to
+$300M it made 2.8% on half and lost 5.2% on the other half.
+
+**Without the worst-price rule and before any cost** (the last trade of the 09:28 minute
+against the last trade of each later minute), the short's gain:
+
+| Move | Company | To the opening price | To 09:31 | To 09:35 | To 09:38 |
+|---|---|---|---|---|---|
+| 20% to 50% | under $50M | +0.54% | −0.43% | −1.49% | −1.75% |
+| | $50M to $300M | +0.30% | +0.11% | −0.40% | −0.31% |
+| | $300M and over | +0.13% | +0.01% | +0.09% | +0.18% |
+| 50% or more | under $50M | +0.31% | −1.66% | −1.65% | −1.71% |
+| | $50M to $300M | +0.22% | +0.31% | +0.85% | +1.15% |
+| | $300M and over | +0.18% | +0.34% | +0.76% | +0.87% |
+
+- **The fall into the open is 0.1% to 0.5%.** That is under the commission and the auction
+  allowance, which is why buying back at the open loses 0.5% to 1.7% once the short is filled
+  at the low of its minute.
+- **The smallest companies rise after the open.** By 09:35 they are 1.5% above the 09:28
+  price on average, before any cost.
+- **Companies of $50M or more up 50% do drift down, about 1% by 09:38.** Getting in and out
+  costs more than that: the low of the entry minute is 0.6% to 1.2% under its last trade,
+  and the high of the 09:35 minute is 0.8% to 1.4% over its last trade.
+- So the worst-price rule is what turns the small drift in the larger companies into a loss,
+  and it is not what sinks the smallest ones. Real quotes at 09:28 and 09:35 would say how
+  much of that rule a careful limit order avoids; there are none on disk for these minutes.
+
+The mid-price table goes beyond the description named in the addendum (it named only the
+09:35 high against its last trade). It chooses no cell.
+
 ## What this says
 
-- The owner's rule as stated, short at 09:28 and buy the dip, wins often and on average makes
-  nothing or loses. The stocks that do not dip are the ones that double.
+- The owner's rule, short at 09:28 and buy the dip, wins often and loses on average, whether
+  the dip is waited for all day or for ten minutes. The stocks that do not dip are the ones
+  that keep running, and in ten minutes they run further than the dips pay.
 - The fade after a large premarket rise is real in small companies and is collected by
   holding to the close, without a target. That agrees with `recent_search` and adds 13
   earlier years. It has not passed a test here.
@@ -91,7 +152,7 @@ By year in the tests: 2005 +4.4%, 2006 +2.9%, 2007 −1.4%, 2008 +5.5%, 2009 +3.
   ledger asks.
 
 Not tested: an entry after the open (for example after the first half hour), a trailing
-buy-back, news against no news, short interest, the closing price against a 15:30 exit.
+buy-back, fills against real quotes, news against no news, short interest, the closing price against a 15:30 exit.
 
 ## Reproduce
 
@@ -102,4 +163,7 @@ uv run python premarket_fade.py collect 2005 2023
 uv run python premarket_fade.py search
 uv run python premarket_fade.py test up50 small close
 uv run python premarket_fade.py check up50 small close
+uv run python premarket_fade_quick.py collect 2005 2023
+uv run python premarket_fade_quick.py search
+uv run python premarket_fade_quick.py describe
 ```
