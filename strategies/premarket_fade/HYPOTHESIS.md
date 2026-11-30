@@ -110,3 +110,26 @@ Only the layout of the data: the columns of the panel and the minute bars, and h
 symbols have bars before 09:30 on five sample days (1,335 on 2005-03-16, where the bars
 start at 08:00; 965 on 2008-03-12; 1,264 on 2012-03-14; 1,013 on 2016-03-16; 3,625 on
 2021-03-17). No prices or returns.
+
+**Results, 2026-11-30 17:14 ET.** In REPORT.md. Search: one cell of 36 meets the bar, `up50
+small close` (a company of $50M to $300M up 50% or more, held to the close): +2.99% a trade,
+weekly t 3.07, seven years of eight, 194 trades. None of the dip exits meets it. Test of that
+cell, run once: 2005 to 2009 +2.59%, weekly t 1.77, four years of five, 106 trades (fails the
+t of 2.5); 2018 to 2022 +6.27%, t 3.92, five of five (passes). It had to pass both: **it
+fails.** 38 trials.
+
+## Addendum, 2026-11-30 17:15 ET: two things read after the result
+
+Written before either is read.
+
+1. **A check of the data and of the fills, not a trial.** (a) The 20 worst trades of all
+   years: the short price against the last trade before 09:28 and against the last trade of
+   the entry minute, to see whether wrong prints make the losses. (b) What the worst-price
+   rule costs at the entry: the low of the entry minute against that minute's last trade, by
+   group (the entries are collected again with that one column added). (c) How the dip cells
+   split in the search years: the share of resting orders filled, and the mean of the trades
+   that were not. No cell is chosen or changed by any of it.
+2. **The 2023 check of `up50 small close`, 1 trial.** The plan allowed the check only for a
+   cell that passed, and this one failed its early test on the weekly t. It is read anyway,
+   as a lead and not as a pass: 2018 to 2022 had been partly seen from the buyer's side, so
+   2023 is the only recent period that is new. Whatever it shows, the verdict above stands.
