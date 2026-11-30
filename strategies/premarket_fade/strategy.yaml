@@ -1,0 +1,34 @@
+name: premarket_fade
+kind: swing               # research script first; no runner yet
+status: parked            # 78 cells; the dip exits lose, all day or within ten minutes; one hold-to-the-close cell met the bar and failed 2005-2009; closed 2026-11-30
+engine: intraday
+universe: listed common stock up 20% or more before the open with $50,000 traded by 09:28, previous close >= $1
+family: premarket_fade
+prior_trials: 81
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: Fading a premarket jump
+  idea: Sell short at 09:28 a stock up 20% before the open, buy it back on a dip
+  horizon: Minutes to the close
+  verdict: closed
+  result: "Buying the dip does not pay after costs; one hold-to-the-close cell is a lead, not passed"
+  summary: >-
+    The owner's idea. A stock up 20% or more before the open is sold short at the low of the
+    09:28 minute and bought back at 10:00, at the close, or by a resting order 5% or 10%
+    lower, with and without a stop. Then, on the owner's correction, bought back within ten
+    minutes: at the open, at 09:31, 09:35 or 09:38, or by a resting order with 09:38 as the limit.
+  weaknesses:
+    - The stocks that do not dip are the ones that double; single shorts lost up to seven times the position.
+    - The one cell that met the bar ($50M to $300M, up 50% or more, to the close) failed its 2005 to 2009 test on the t.
+    - Borrow is not checked, and these are the stocks hardest to borrow at 09:28.
+  evidence:
+    - {when: 2026-11-30, title: Bought back within ten minutes, kind: failed, text: "All 42 cells lose in 2010 to 2017. A 3% dip order fills two mornings in three under $50M and the third loses 13.7%."}
+    - {when: 2026-11-30, title: 36 cells on 2010 to 2017, kind: failed, text: "No dip exit meets the bar. Under $50M, a 5% dip order filled 78% of the time and the rest lost 27% each."}
+    - {when: 2026-11-30, title: Held to the close, kind: found, text: "$50M to $300M up 50% or more: +2.99% a trade, seven years of eight."}
+    - {when: 2026-11-30, title: That cell tested, kind: failed, text: "2005 to 2009 +2.59% but t 1.77; 2018 to 2022 +6.27%, five of five. Needed both. 2023 +4.96% on 49 trades."}
+  studies:
+    - {name: Short at 09:28, out by 09:38, when: 2026-11-30, trials: 42, result: "Every cell negative, -0.2% to -7.7% a trade; the fall into the open is 0.1% to 0.5% before costs", verdict: failed}
+    - {name: Short at 09:28 with six ways to buy back, when: 2026-11-30, trials: 36, result: "One cell of 36 meets the bar; every dip exit misses", verdict: failed}
+    - {name: "Up 50% or more, $50M to $300M, held to the close", when: 2026-11-30, trials: 3, result: "+2.6%, +3.0%, +6.3% and +5.0% by period; failed the early test on the t", verdict: lead}
