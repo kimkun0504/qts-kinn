@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import shutil
+import tempfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -26,7 +27,8 @@ import pyarrow.compute as pc
 
 from kinn.data.store import MAX_GAP_DAYS, DataStore
 from kinn.data.universe import Universe
-from kinn.lab.settings import FIRST_DAY, Settings
+from kinn.lab import intraday
+from kinn.lab.settings import FIRST_DAY, Settings, clock_of
 
 LAST_DATA_DAY = date(2023, 11, 8)  # the day before the holdout starts
 WARM_UP_DAYS = 400  # calendar days loaded before the period, so a 252-session window is full
@@ -138,7 +140,13 @@ def _evict(folder: Path, keep: str) -> None:
 
 
 def catalog() -> list[dict]:
-    return [{"name": n, "description": d, "known": k} for n, (d, k) in FIELDS.items()]
+    """Every field for the Data tab. ``intraday``: read from the minute bars, in an intraday
+    rule only. ``daily``: in an intraday rule the value is the previous session's."""
+    daily = [{"name": n, "description": d, "known": k, "intraday": False, "daily": k == "that day"}
+             for n, (d, k) in FIELDS.items()]  # fmt: skip
+    inside = [{"name": n, "description": d, "known": k, "intraday": True, "daily": False}
+              for n, (d, k) in intraday.FIELDS.items()]  # fmt: skip
+    return inside + daily
 
 
 class LabData:
@@ -169,6 +177,8 @@ class LabData:
         self.first_row = int(np.searchsorted(self.sessions, np.datetime64(first)))
         last = int(np.searchsorted(self.sessions, np.datetime64(last_entry), "right"))
         self.last_signal_row = last - 2  # its entry, the next session, is the last entry day
+        self.is_intraday = settings.intraday.enabled
+        self._symbols: list[str] = []
         self._load_universe()
 
     # -- loading ----------------------------------------------------------------------------
@@ -475,11 +485,83 @@ class LabData:
                     total = np.nansum(returns, axis=1)
                 mean = np.where(counts > 0, total / np.maximum(counts, 1), np.nan)
                 self._arrays["universe_return"] = _read_only(mean.astype(np.float32))
+            elif name in intraday.FIELDS or name == "symbol_code":
+                self._load_intraday()
+            elif name.endswith("@before") and name[:-7] in FIELDS:
+                self._arrays[name] = _read_only(self._before(self.array(name[:-7])))
             else:
                 raise AttributeError(name)
             if name in _LOADED_ON_ASK:
                 self._keep_fields(group)
         return self._arrays[name]
+
+    @staticmethod
+    def _before(values: np.ndarray) -> np.ndarray:
+        """The same field one session earlier: what an intraday rule may know of a daily figure."""
+        out = np.empty_like(values)
+        out[1:] = values[:-1]
+        out[:1] = False if values.dtype == bool else np.nan
+        return out
+
+    def _load_intraday(self) -> None:
+        """The trades before the read time, by session and stock, from the monthly snapshots."""
+        if not self.is_intraday:
+            raise AttributeError("intraday")
+        day = self._settings.intraday
+        first, last = self._settings.window()
+        start = max(first - timedelta(days=intraday.WARM_UP_DAYS), self.load_start)
+        end = min(last, LAST_DATA_DAY)
+        cache = self._cache_dir or Path(tempfile.mkdtemp(prefix="kinn-lab-intraday-"))
+        files = intraday.snapshots(
+            self._store, cache, day.read_minute, start, end,
+            lambda stage, share: self._progress(stage, 0.3 + 0.05 * share),
+        )  # fmt: skip
+        self._progress(f"Loading the trades before {clock_of(day.read_minute)}", 0.35)
+        snap = intraday.read_snapshots(files, start, end)
+        names = ("price", "high_so_far", "low_so_far", "volume_so_far", "dollars_so_far",
+                 "trades_so_far", "opened")  # fmt: skip
+        arrays = {name: self._empty() for name in names}
+        prev = self._empty()
+        codes = np.full((len(self.sessions), len(self.permatickers)), -1, dtype=np.int32)
+        symbols: dict[str, int] = {}
+        perms = self.permatickers.tolist()
+        for year in range(start.year, end.year + 1):
+            a, b = max(date(year, 1, 1), start), min(date(year, 12, 31), end)
+            listed = self._store.panel_of(
+                a, b, permatickers=perms, columns="date, permaticker, symbol, prev_close"
+            )
+            if not listed.num_rows:
+                continue
+            rows, cols = self._cells(listed)
+            prev[rows, cols] = listed["prev_close"].to_numpy(zero_copy_only=False)
+            for symbol in pc.unique(listed["symbol"]).to_pylist():
+                symbols.setdefault(symbol, len(symbols))
+            lookup = pa.array([symbols[s] for s in listed["symbol"].to_pylist()], pa.int32())
+            codes[rows, cols] = lookup.to_numpy()
+            joined = listed.select(["date", "permaticker", "symbol"]).join(
+                snap, keys=["date", "symbol"], join_type="inner"
+            )
+            if not joined.num_rows:
+                continue
+            rows, cols = self._cells(joined)
+            for name, column in zip(names, intraday.SNAPSHOT_COLUMNS, strict=True):
+                values = joined[column].to_numpy(zero_copy_only=False)
+                arrays[name][rows, cols] = values.astype(np.float32)
+        price, opened = arrays["price"], arrays.pop("opened")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            move = np.where(prev > 0, price / prev - 1, np.nan)
+            since = np.where(opened > 0, price / opened - 1, np.nan)
+        arrays.update(move=move.astype(np.float32), since_open=since.astype(np.float32),
+                      prev_close=prev)  # fmt: skip
+        for name, values in arrays.items():
+            self._arrays[name] = _read_only(values)
+        self._arrays["symbol_code"] = _read_only(codes)
+        self._symbols[:] = sorted(symbols, key=symbols.get)
+
+    def symbol(self, row: int, column: int) -> str:
+        """The symbol a stock traded under on a session ('' when it is not listed that day)."""
+        code = int(self.array("symbol_code")[row, column])
+        return self._symbols[code] if code >= 0 else ""
 
     def _entry(self) -> Path | None:
         """This run's folder in the price cache, once it exists."""
@@ -520,16 +602,28 @@ class LabData:
 
     # -- what the algorithm sees ---------------------------------------------------------------
     def __getattr__(self, name: str):
-        if name.startswith("_") or name not in FIELDS:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        inside = name in intraday.FIELDS
+        if inside and not self.is_intraday:
+            raise AttributeError(
+                f"data has no field '{name}' in a daily rule: it is read inside the day. Turn "
+                "on Intraday in the settings (or SETTINGS = {'intraday': {'enabled': True}})."
+            )
+        if name not in FIELDS and not inside:
             raise AttributeError(f"data has no field '{name}'. data.fields() lists them.")
         if name in STATIC:
             return self._static[name].copy()
+        # An intraday rule is read during the session, when the day's own close, volume and
+        # filings are not yet known: it gets the previous session's.
+        daily = FIELDS.get(name, ("", ""))[1] == "that day"
+        source = f"{name}@before" if self.is_intraday and daily else name
         # Every call gets its own object over shared, read-only memory. pandas copies on the
         # first write (copy-on-write), so the algorithm can change what it gets without
         # touching the data or another field.
         if name not in self._frames:
             rows = self._rows if self._rows is not None else len(self.sessions)
-            values = self.array(name)[:rows]
+            values = self.array(source)[:rows]
             if name in SERIES:
                 frame = pd.Series(values, index=self.index[:rows], name=name, copy=False)
             else:
@@ -539,7 +633,12 @@ class LabData:
         return self._frames[name].copy(deep=False)
 
     def fields(self) -> list[str]:
-        return list(FIELDS)
+        return [*intraday.FIELDS, *FIELDS] if self.is_intraday else list(FIELDS)
+
+    @property
+    def params(self) -> dict[str, float]:
+        """The numbers named in SETTINGS["params"], as the settings panel has them."""
+        return dict(self._settings.params)
 
     @property
     def dates(self) -> pd.DatetimeIndex:

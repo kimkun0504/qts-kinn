@@ -20,6 +20,8 @@ PERIODS: dict[str, tuple[date, date, str]] = {
 }
 FIRST_DAY = date(2004, 1, 2)
 MAX_HOLD = 250
+FIRST_MINUTE, OPEN_MINUTE, CLOSE_MINUTE = 240, 570, 960  # 04:00, 09:30, 16:00 New York time
+MAX_PARAMS = 20
 
 
 class SettingsError(ValueError):
@@ -59,6 +61,28 @@ class Book:
 
 
 @dataclass
+class Intraday:
+    """A rule read and traded inside one day, from the minute bars (04:00 to 16:00)."""
+
+    enabled: bool = False
+    read_at: str = "09:35"  # the signal sees the trades before this minute
+    enter_within: int = 2  # minutes from read_at in which the stock must trade to be entered
+    exit_at: str = "close"  # "HH:MM", "close" (the closing auction) or "open" (the opening one)
+    fill: str = "worst"  # "worst": the worst price of the minute; "last": its last trade
+
+    @property
+    def read_minute(self) -> int:
+        return minute_of(self.read_at)
+
+    @property
+    def exit_minute(self) -> int:
+        """The minute the position is closed at: 570 for the open, 960 for the close."""
+        if self.exit_at == "open":
+            return OPEN_MINUTE
+        return CLOSE_MINUTE if self.exit_at == "close" else minute_of(self.exit_at)
+
+
+@dataclass
 class Settings:
     period: str = "search"
     start: date | None = None  # only for period "custom"
@@ -67,6 +91,8 @@ class Settings:
     entry: Entry = field(default_factory=Entry)
     exit: Exit = field(default_factory=Exit)
     book: Book = field(default_factory=Book)
+    intraday: Intraday = field(default_factory=Intraday)
+    params: dict[str, float] = field(default_factory=dict)  # the code reads data.params["name"]
 
     def window(self) -> tuple[date, date]:
         """(first day a signal may fire, last day a position may open)."""
@@ -124,6 +150,74 @@ def _day(value, name: str) -> date:
         raise SettingsError(f"{name} must be a date like 2015-06-30") from None
 
 
+CLOCK = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+PARAM = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+def minute_of(clock: str) -> int:
+    """Minutes after midnight of a time written HH:MM."""
+    found = CLOCK.match(clock)
+    if not found:
+        raise SettingsError(f"a time must be written HH:MM, like 09:28 (got {clock!r})")
+    return int(found[1]) * 60 + int(found[2])
+
+
+def clock_of(minute: int) -> str:
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
+def _intraday(raw: dict, entry: dict) -> Intraday:
+    enabled = raw.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise SettingsError("intraday.enabled must be true or false")
+    read_at, exit_at, fill = raw.get("read_at"), raw.get("exit_at"), raw.get("fill")
+    if not isinstance(read_at, str) or not isinstance(exit_at, str):
+        raise SettingsError("intraday.read_at and intraday.exit_at must be times like 09:28")
+    try:
+        read = minute_of(read_at)
+    except SettingsError as error:
+        raise SettingsError(f"intraday.read_at: {error}") from None
+    if not FIRST_MINUTE < read < CLOSE_MINUTE:
+        raise SettingsError("intraday.read_at must be after 04:00 and before 16:00")
+    if exit_at == "16:00":
+        exit_at = "close"
+    if exit_at == "open":
+        if read >= OPEN_MINUTE:
+            raise SettingsError("intraday.exit_at 'open' needs a read_at before 09:30")
+    elif exit_at != "close":
+        try:
+            leave = minute_of(exit_at)
+        except SettingsError as error:
+            raise SettingsError(f"intraday.exit_at: {error} (or 'open' or 'close')") from None
+        if not read < leave < CLOSE_MINUTE:
+            raise SettingsError("intraday.exit_at must be after read_at and before 16:00, "
+                                "or 'close'")  # fmt: skip
+    if fill not in ("worst", "last"):
+        raise SettingsError("intraday.fill must be 'worst' or 'last'")
+    within = _number(raw, "intraday", "enter_within", low=1, high=30, integer=True)
+    if enabled and entry.get("mode") != "signal":
+        raise SettingsError("an intraday rule needs entry.mode 'signal' (True where it trades)")
+    if enabled and entry.get("side", "long") == "both":
+        raise SettingsError("an intraday rule is 'long' or 'short', not both")
+    return Intraday(enabled, clock_of(read), within, exit_at if exit_at in ("open", "close")
+                    else clock_of(minute_of(exit_at)), fill)  # fmt: skip
+
+
+def _params(raw: object) -> dict[str, float]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise SettingsError("params must be an object of numbers, like {'min_move': 0.2}")
+    if len(raw) > MAX_PARAMS:
+        raise SettingsError(f"params: at most {MAX_PARAMS} numbers")
+    out = {}
+    for name in raw:
+        if not isinstance(name, str) or not PARAM.match(name):
+            raise SettingsError(f"params: {name!r} is not a name (lower-case letters, digits, _)")
+        out[name] = float(_number(raw, "params", name, low=-1e15, high=1e15))
+    return out
+
+
 TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
 MAX_TICKERS = 1_000
 
@@ -150,10 +244,11 @@ def parse(raw: dict | None, defaults: dict | None = None) -> Settings:
     if raw is not None and not isinstance(raw, dict):
         raise SettingsError("settings must be an object")
     merged = _merge(_merge(asdict(Settings()), defaults or {}), raw or {})
-    unknown = set(merged) - {"period", "start", "end", "universe", "entry", "exit", "book"}
+    unknown = set(merged) - {"period", "start", "end", "universe", "entry", "exit", "book",
+                             "intraday", "params"}  # fmt: skip
     if unknown:
         raise SettingsError(f"unknown settings: {', '.join(sorted(unknown))}")
-    for section in ("universe", "entry", "exit", "book"):
+    for section in ("universe", "entry", "exit", "book", "intraday"):
         if not isinstance(merged[section], dict):
             raise SettingsError(f"{section} must be an object")
         known = set(asdict(globals()[section.capitalize()]()))
@@ -210,7 +305,9 @@ def parse(raw: dict | None, defaults: dict | None = None) -> Settings:
         max_positions=_number(b, "book", "max_positions", low=0, high=10_000, integer=True),
         borrow_rate=_number(b, "book", "borrow_rate", low=0, high=1),
     )
-    settings = Settings(period, start, end, universe, entry, exit_, book)
+    intraday = _intraday(merged["intraday"], e)
+    settings = Settings(period, start, end, universe, entry, exit_, book, intraday,
+                        _params(merged["params"]))  # fmt: skip
     if settings.window()[1] >= HOLDOUT_START:  # cannot happen; the seal is checked anyway
         raise SettingsError("The period reaches into the holdout.")
     return settings
@@ -218,6 +315,7 @@ def parse(raw: dict | None, defaults: dict | None = None) -> Settings:
 
 SWEEPABLE = ("exit.hold_days", "exit.stop_loss", "exit.take_profit", "book.max_positions",
              "entry.top_n", "book.borrow_rate")  # fmt: skip
+INTRADAY_SWEEPABLE = ("exit.stop_loss", "exit.take_profit", "book.max_positions")
 MAX_SWEEP = 12
 
 
@@ -242,4 +340,6 @@ def sweep_settings(raw: dict | None, defaults: dict | None,
     for value in values:
         patch = {**(raw or {}), section: {**((raw or {}).get(section) or {}), key: value}}
         out.append((value, parse(patch, defaults)))
+    if out[0][1].intraday.enabled and sweep["field"] not in INTRADAY_SWEEPABLE:
+        raise SettingsError(f"an intraday rule can sweep: {', '.join(INTRADAY_SWEEPABLE)}")
     return out

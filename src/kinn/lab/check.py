@@ -16,9 +16,10 @@ import difflib
 from dataclasses import asdict, dataclass
 
 from kinn.lab.data import FIELDS
+from kinn.lab.intraday import FIELDS as INTRADAY_FIELDS
 from kinn.lab.settings import SettingsError, parse
 
-DATA_ATTRIBUTES = set(FIELDS) | {"fields", "dates", "stocks"}
+DATA_ATTRIBUTES = set(FIELDS) | set(INTRADAY_FIELDS) | {"fields", "dates", "stocks", "params"}
 ENTRY_POINTS = ("signal", "exit_signal")
 
 
