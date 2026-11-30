@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { Field, LabSettings, Meta, Version } from "../../lib/lab";
-import { changed, type Draft, NUMBERS, type NumberSpec, shown, SWEEPABLE, toSweep } from "../../lib/labSettings";
+import { changed, type Draft, INTRADAY_SWEEPABLE, NO_INTRADAY, NUMBERS, type NumberSpec, shown, SWEEPABLE, timesError, toSweep } from "../../lib/labSettings";
 import { watchlist } from "../../lib/watchlist";
 import { History } from "./History";
 
@@ -25,6 +25,7 @@ const UNITS: Record<string, { before?: string; after?: string }> = {
   $: { before: "$" },
   "%": { after: "%" },
   sessions: { after: "days" },
+  min: { after: "min" },
 };
 
 function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
@@ -76,7 +77,7 @@ function NumberRow({ spec, base, draft, onChange }: { spec: NumberSpec; base: La
   const placeholder = shown(base, spec);
   // No unit beside "none" (no stop, no cap): there is no amount to qualify.
   const unit = spec.unit && (value.trim() || placeholder !== "none") ? UNITS[spec.unit] : {};
-  const right = unit.after === "days" ? "pr-12" : unit.after ? "pr-7" : "pr-2.5";
+  const right = unit.after === "days" || unit.after === "min" ? "pr-12" : unit.after ? "pr-7" : "pr-2.5";
   return (
     <Row label={spec.label} htmlFor={id}>
       <div className="relative">
@@ -97,9 +98,124 @@ function NumberRow({ spec, base, draft, onChange }: { spec: NumberSpec; base: La
   );
 }
 
+/** The code's own numbers (SETTINGS["params"]): one field each, the code's value shown until one is typed. */
+function Parameters({ base, draft, onChange }: Pick<InspectorProps, "base" | "draft" | "onChange">) {
+  const names = Object.keys(base.params ?? {});
+  if (!names.length) return null;
+  return (
+    <Group title="Parameters">
+      {names.map((name) => {
+        const value = draft.params?.[name] ?? "";
+        return (
+          <Row key={name} label={name} htmlFor={`lab-param-${name}`}>
+            <input
+              id={`lab-param-${name}`}
+              inputMode="decimal"
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              placeholder={String(base.params?.[name])}
+              onChange={(event) => onChange({ ...draft, params: { ...draft.params, [name]: event.target.value } })}
+              className={`${control} px-2.5 text-right tabular-nums placeholder:text-ink-3 ${value.trim() ? "font-semibold" : ""}`}
+            />
+          </Row>
+        );
+      })}
+    </Group>
+  );
+}
+
+/** Daily or inside the day, and for an intraday rule its read time, its way out and its fills. */
+function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base" | "draft" | "onChange"> & { children: ReactNode }) {
+  const inCode = base.intraday ?? NO_INTRADAY;
+  const inside = draft.intraday ?? inCode.enabled;
+  const readAt = draft.read_at ?? inCode.read_at;
+  const exitAt = draft.exit_at ?? inCode.exit_at;
+  const fill = draft.fill ?? inCode.fill;
+  const way = exitAt === "open" || exitAt === "close" ? exitAt : "time";
+  const wrong = inside ? timesError(readAt, exitAt) : null;
+  const keep = <T,>(value: T, original: T) => (value === original ? undefined : value);
+  return (
+    <Group title="Timing">
+      <Row label="Trades">
+        <Pair
+          label="Daily or intraday"
+          value={inside ? "inside" : "daily"}
+          options={[
+            ["daily", "Daily"],
+            ["inside", "Intraday"],
+          ]}
+          onChange={(value) => onChange({ ...draft, intraday: keep(value === "inside", inCode.enabled) })}
+        />
+      </Row>
+      {inside && (
+        <>
+          <Row label="Read at" htmlFor="lab-read-at">
+            <input
+              id="lab-read-at"
+              type="time"
+              min="04:01"
+              max="15:59"
+              value={readAt}
+              onChange={(event) => onChange({ ...draft, read_at: keep(event.target.value, inCode.read_at) })}
+              className={`${control} px-2 tabular-nums`}
+            />
+          </Row>
+          {children}
+          <Row label="Out" htmlFor="lab-exit-way">
+            <select
+              id="lab-exit-way"
+              value={way}
+              onChange={(event) => {
+                const next = event.target.value === "time" ? (way === "time" ? exitAt : "15:55") : event.target.value;
+                onChange({ ...draft, exit_at: keep(next, inCode.exit_at) });
+              }}
+              className={`${control} px-2`}
+            >
+              <option value="time">At a time</option>
+              <option value="open">At the open</option>
+              <option value="close">At the close</option>
+            </select>
+          </Row>
+          {way === "time" && (
+            <Row label="Out at" htmlFor="lab-exit-at">
+              <input
+                id="lab-exit-at"
+                type="time"
+                min="04:02"
+                max="15:59"
+                value={exitAt}
+                onChange={(event) => onChange({ ...draft, exit_at: keep(event.target.value, inCode.exit_at) })}
+                className={`${control} px-2 tabular-nums`}
+              />
+            </Row>
+          )}
+          <Row label="Fills at">
+            <Pair
+              label="Fill price"
+              value={fill}
+              options={[
+                ["worst", "Worst price"],
+                ["last", "Last trade"],
+              ]}
+              onChange={(value) => onChange({ ...draft, fill: keep(value, inCode.fill) })}
+            />
+          </Row>
+          {wrong && (
+            <p role="alert" className="m-0 pt-1 text-[12px] text-neg">
+              {wrong}
+            </p>
+          )}
+        </>
+      )}
+    </Group>
+  );
+}
+
 function Settings({ meta, base, draft, onChange }: Pick<InspectorProps, "meta" | "base" | "draft" | "onChange">) {
+  const inside = draft.intraday ?? (base.intraday ?? NO_INTRADAY).enabled;
   const period = draft.period ?? base.period;
-  const mode = draft.mode ?? base.entry.mode;
+  const mode = inside ? "signal" : (draft.mode ?? base.entry.mode);
   const order = draft.rank_order ?? base.entry.rank_order;
   const side = draft.side ?? base.entry.side ?? "long";
   const exclude = draft.exclude_blank_checks ?? base.universe.exclude_blank_checks;
@@ -144,6 +260,10 @@ function Settings({ meta, base, draft, onChange }: Pick<InspectorProps, "meta" |
           </>
         )}
       </Group>
+      <Parameters base={base} draft={draft} onChange={onChange} />
+      <Timing base={base} draft={draft} onChange={onChange}>
+        {number("intraday.enter_within")}
+      </Timing>
       <Group title="Universe">
         {number("universe.min_market_cap")}
         {number("universe.max_market_cap")}
@@ -188,19 +308,25 @@ function Settings({ meta, base, draft, onChange }: Pick<InspectorProps, "meta" |
         </div>
       </Group>
       <Group title="Entry">
-        <Row label="Enter on">
-          <Pair
-            label="Entry mode"
-            value={mode}
-            options={[
-              ["signal", "Signals"],
-              ["rank", "Top scores"],
-            ]}
-            onChange={(value) =>
-              onChange({ ...draft, mode: value === base.entry.mode ? undefined : value, side: value === "signal" && side === "both" ? (base.entry.side === "both" ? "long" : undefined) : draft.side })
-            }
-          />
-        </Row>
+        {!inside && (
+          <Row label="Enter on">
+            <Pair
+              label="Entry mode"
+              value={mode}
+              options={[
+                ["signal", "Signals"],
+                ["rank", "Top scores"],
+              ]}
+              onChange={(value) =>
+                onChange({
+                  ...draft,
+                  mode: value === base.entry.mode ? undefined : value,
+                  side: value === "signal" && side === "both" ? (base.entry.side === "both" ? "long" : undefined) : draft.side,
+                })
+              }
+            />
+          </Row>
+        )}
         <Row label="Side">
           <Pair
             label="Side"
@@ -227,22 +353,23 @@ function Settings({ meta, base, draft, onChange }: Pick<InspectorProps, "meta" |
         )}
       </Group>
       <Group title="Exit">
-        {number("exit.hold_days")}
+        {!inside && number("exit.hold_days")}
         {number("exit.stop_loss")}
         {number("exit.take_profit")}
       </Group>
       <Group title="Book">
         {number("book.position_size")}
         {number("book.max_positions")}
-        {side !== "long" && number("book.borrow_rate")}
+        {side !== "long" && !inside && number("book.borrow_rate")}
       </Group>
-      <Sweep meta={meta} mode={mode} side={side} draft={draft} onChange={onChange} />
+      <Sweep meta={meta} mode={mode} side={side} inside={inside} draft={draft} onChange={onChange} />
     </>
   );
 }
 
-function Sweep({ meta, mode, side, draft, onChange }: { meta: Meta; mode: string; side: string; draft: Draft; onChange: (draft: Draft) => void }) {
-  const allowed = (meta.sweepable ?? SWEEPABLE).filter((path) => (path !== "entry.top_n" || mode === "rank") && (path !== "book.borrow_rate" || side !== "long"));
+function Sweep({ meta, mode, side, inside, draft, onChange }: { meta: Meta; mode: string; side: string; inside: boolean; draft: Draft; onChange: (draft: Draft) => void }) {
+  const all = inside ? (meta.intraday_sweepable ?? INTRADAY_SWEEPABLE) : (meta.sweepable ?? SWEEPABLE);
+  const allowed = all.filter((path) => (path !== "entry.top_n" || mode === "rank") && (path !== "book.borrow_rate" || side !== "long"));
   const spec = NUMBERS.find((s) => s.path === draft.sweep_field);
   const { sweep, error } = toSweep(draft);
   const unit = spec?.unit === "sessions" ? "days" : spec?.unit;
@@ -284,6 +411,15 @@ const STATIC = new Set(["sector", "industry", "exchange", "name"]);
 const SERIES = new Set(["spy", "universe_return"]);
 const FLAGS = new Set(["earnings", "filing", "eligible"]);
 const EXAMPLES: Record<string, string> = {
+  price: "data.price >= 1",
+  move: "(data.move >= 0.20) & (data.move < 0.50)",
+  since_open: "data.since_open <= -0.05",
+  high_so_far: "data.price >= 0.98 * data.high_so_far",
+  low_so_far: "data.price / data.low_so_far - 1",
+  volume_so_far: "data.volume_so_far >= 100_000",
+  dollars_so_far: "data.dollars_so_far >= 5 * data.adv20",
+  trades_so_far: "data.trades_so_far >= 50",
+  prev_close: "data.price / data.prev_close - 1",
   close: "data.close > data.close.rolling(50).max().shift(1)",
   open: "data.open / data.close.shift(1) - 1",
   high: "data.close >= data.high * 0.98",
@@ -312,7 +448,7 @@ function example(f: Field): string {
 
 /** The fields, as a reference. Nothing here writes into the code: a field is copied, or typed
  *  in the editor, where data. offers every name. */
-function Fields({ meta }: { meta: Meta }) {
+function Fields({ meta, inside }: { meta: Meta; inside: boolean }) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -326,13 +462,13 @@ function Fields({ meta }: { meta: Meta }) {
     setCopied(text);
   };
   const words = search.trim().toLowerCase();
-  const rows = meta.fields.filter((f) => !words || f.name.includes(words) || f.description.toLowerCase().includes(words));
+  const rows = meta.fields.filter((f) => (inside || !f.intraday) && (!words || f.name.includes(words) || f.description.toLowerCase().includes(words)));
   return (
     <div className="flex flex-col">
       <div className="sticky top-0 z-[1] border-b border-line-soft bg-surface px-4 py-3">
         <input type="search" aria-label="Find a field" placeholder="Find a field" value={search} onChange={(e) => setSearch(e.target.value)} className={`${control} px-2.5 placeholder:text-ink-3`} />
         <p role="status" className="m-0 mt-2 min-h-[18px] text-[12px] text-ink-3">
-          {copied ? `Copied ${copied}` : "Type data. in the code to pick a field."}
+          {copied ? `Copied ${copied}` : inside ? "An intraday rule sees the trades before its read time; daily figures are the session before's." : "Type data. in the code to pick a field."}
         </p>
       </div>
       <ul className="m-0 list-none p-0">
@@ -349,7 +485,7 @@ function Fields({ meta }: { meta: Meta }) {
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <code className="font-mono text-[13px] font-semibold text-ink">{f.name}</code>
-                  <span className="shrink-0 text-[12px] text-ink-3">{f.known}</span>
+                  <span className="shrink-0 text-[12px] text-ink-3">{inside && f.daily ? "the session before" : f.known}</span>
                 </span>
                 <span className="text-[13px] leading-snug text-ink-2">{f.description}</span>
               </button>
@@ -422,7 +558,7 @@ export function Inspector({ meta, base, draft, onChange, name, historyKey, onRes
         {tab === "settings" ? (
           <Settings meta={meta} base={base} draft={draft} onChange={onChange} />
         ) : tab === "data" ? (
-          <Fields meta={meta} />
+          <Fields meta={meta} inside={draft.intraday ?? (base.intraday ?? NO_INTRADAY).enabled} />
         ) : (
           <History kind="algorithms" name={name} refresh={historyKey} onRestore={onRestore} />
         )}

@@ -35,6 +35,20 @@ const stockColumns: Column<StockRow>[] = [
   { key: "last_entry", header: "Last entry", muted: true, sortable: true, render: (r) => day(r.last_entry) },
 ];
 
+/** An intraday rule opens and closes on the signal's own day, and is not set against the universe. */
+const intradayTradeColumns = (side: string): Column<TradeRow>[] =>
+  tradeColumns(side)
+    .filter((c) => !["signal_date", "exit_date", "sessions", "over"].includes(String(c.key)))
+    .flatMap((c) =>
+      c.key === "entry_date"
+        ? [
+            { ...c, header: "Day" },
+            { key: "entry_time", header: side === "short" ? "Shorted at" : "Bought at", render: (r: TradeRow) => r.entry_time ?? "–" } as Column<TradeRow>,
+            { key: "exit_time", header: side === "short" ? "Covered at" : "Sold at", render: (r: TradeRow) => r.exit_time ?? "–" } as Column<TradeRow>,
+          ]
+        : [c],
+    );
+
 const tradeColumns = (side: string): Column<TradeRow>[] => [
   { key: "ticker", header: "Stock", align: "left", sortable: true, render: (r) => <StockLink symbol={r.ticker} on={r.entry_date} /> },
   { key: "signal_date", header: "Signal", muted: true, sortable: true, render: (r) => day(r.signal_date) },
@@ -69,7 +83,8 @@ function Overview({ detail, stocks, onStock, onAllStocks }: { detail: RunDetail;
     .slice(-8)
     .reverse()
     .filter((row) => !best.includes(row));
-  const small: Column<StockRow>[] = [stockColumns[0], stockColumns[3], stockColumns[4], stockColumns[5], stockColumns[7]];
+  const inside = s.intraday ?? null;
+  const small: Column<StockRow>[] = [stockColumns[0], stockColumns[3], stockColumns[4], stockColumns[5], stockColumns[7]].filter((c) => !inside || c.key !== "mean_over");
   const exits = Object.entries(s.exits ?? {}).sort((a, b) => b[1] - a[1]);
   return (
     <div className="flex flex-col gap-5">
@@ -78,7 +93,7 @@ function Overview({ detail, stocks, onStock, onAllStocks }: { detail: RunDetail;
           { label: "Trades", value: int(s.trades), note: `${int(s.stocks)} stocks; the book took ${int(s.taken)}` },
           { label: "A trade after costs", value: pct(s.mean_net), note: `median ${pct(s.median_net)}; at 2× costs ${pct(s.mean_net_2x)}` },
           { label: "Won", value: plainPct(s.win_rate), note: `${s.years_positive} of ${s.years} years up` },
-          { label: "Weekly t", value: num(s.t_weekly ?? null), note: `vs the universe ${num(s.t_weekly_over ?? null)}` },
+          { label: "Weekly t", value: num(s.t_weekly ?? null), note: inside ? `at 2× costs ${num(s.t_weekly_2x ?? null)}` : `vs the universe ${num(s.t_weekly_over ?? null)}` },
           { label: "Book profit", value: money(s.book_profit), note: `${pct(s.annual_return ?? null, 1)} a year on ${dollars(s.capital)}; Sharpe ${num(s.sharpe ?? null)}` },
         ]}
       />
@@ -109,12 +124,16 @@ function Overview({ detail, stocks, onStock, onAllStocks }: { detail: RunDetail;
                 <dd className="m-0 text-right">{int(count)}</dd>
               </div>
             ))}
-            <dt className="text-ink-2">Average hold</dt>
-            <dd className="m-0 text-right">{num(s.mean_sessions ?? null, 1)} sessions</dd>
+            <dt className="text-ink-2">{inside ? "In and out" : "Average hold"}</dt>
+            <dd className="m-0 text-right">{inside ? `${inside.read_at} to ${outAt(inside.exit_at)}` : `${num(s.mean_sessions ?? null, 1)} sessions`}</dd>
             <dt className="text-ink-2">Before costs</dt>
             <dd className="m-0 text-right">{pct(s.mean_gross)}</dd>
-            <dt className="text-ink-2">Vs the universe</dt>
-            <dd className="m-0 text-right">{pct(s.mean_over)}</dd>
+            {!inside && (
+              <>
+                <dt className="text-ink-2">Vs the universe</dt>
+                <dd className="m-0 text-right">{pct(s.mean_over)}</dd>
+              </>
+            )}
           </dl>
         </Panel>
       </div>
@@ -123,8 +142,15 @@ function Overview({ detail, stocks, onStock, onAllStocks }: { detail: RunDetail;
   );
 }
 
+/** "the close", "the open" or the time an intraday rule is out by. */
+function outAt(exitAt: string): string {
+  return exitAt === "close" || exitAt === "open" ? `the ${exitAt}` : exitAt;
+}
+
 function Facts({ detail }: { detail: RunDetail }) {
   const s = detail.summary!;
+  const inside = s.intraday ?? null;
+  const params = Object.entries(s.settings?.params ?? {});
   const rows: [string, string][] = [
     ["Period", s.period_label ?? "–"],
     ["First entry to last exit", `${day(s.first_entry)} to ${day(s.last_exit)}`],
@@ -133,9 +159,19 @@ function Facts({ detail }: { detail: RunDetail }) {
       s.settings?.entry.side === "both"
         ? `Long one end, short the other; borrow at ${plainPct(s.settings.book.borrow_rate ?? 0)} a year`
         : s.settings?.entry.side === "short"
-          ? `Short, borrow at ${plainPct(s.settings.book.borrow_rate ?? 0)} a year`
+          ? inside
+            ? "Short, closed the same day: no borrow fee; whether the shares could be borrowed is not checked"
+            : `Short, borrow at ${plainPct(s.settings.book.borrow_rate ?? 0)} a year`
           : "Long",
     ],
+    ...(inside
+      ? ([
+          ["Read at, out at", `${inside.read_at}, ${outAt(inside.exit_at)}`],
+          ["Fills", inside.fill === "worst" ? "The worst price of the minute" : "The minute's last trade, plus the spread"],
+          ["Entered", `${int(inside.entered)} of ${int(inside.signals)} signals (the rest did not trade within ${inside.enter_within} min)`],
+        ] as [string, string][])
+      : []),
+    ...(params.length ? [["Parameters", params.map(([name, value]) => `${name} ${value}`).join(", ")] as [string, string]] : []),
     ["Stocks in the universe", int(s.universe_stocks)],
     ...(s.tickers_not_found?.length ? [["Named but not in it", s.tickers_not_found.join(", ")] as [string, string]] : []),
     [s.settings?.entry.mode === "rank" ? "Scores given" : "Signals", int(s.signals)],
@@ -170,7 +206,7 @@ function LinkButton({ onClick, children }: { onClick: () => void; children: Reac
 
 const PAGE = 200;
 
-function Stocks({ stocks, onStock }: { stocks: StockRow[]; onStock: (ticker: string) => void }) {
+function Stocks({ stocks, inside, onStock }: { stocks: StockRow[]; inside: boolean; onStock: (ticker: string) => void }) {
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("");
   const [sort, setSort] = useState<Sort>({ key: "profit", dir: "desc" });
@@ -206,7 +242,7 @@ function Stocks({ stocks, onStock }: { stocks: StockRow[]; onStock: (ticker: str
         <span className="text-[13px] text-ink-3">{int(rows.length)} shown</span>
       </div>
       <DataTable
-        columns={stockColumns}
+        columns={inside ? stockColumns.filter((c) => c.key !== "mean_over") : stockColumns}
         rows={rows.slice(0, shown)}
         rowKey={(r) => r.ticker}
         onRowClick={(r) => onStock(r.ticker)}
@@ -224,7 +260,7 @@ function Stocks({ stocks, onStock }: { stocks: StockRow[]; onStock: (ticker: str
   );
 }
 
-function Trades({ runId, side, ticker, onTicker }: { runId: string; side: string; ticker: string; onTicker: (ticker: string) => void }) {
+function Trades({ runId, side, inside, ticker, onTicker }: { runId: string; side: string; inside: boolean; ticker: string; onTicker: (ticker: string) => void }) {
   const [book, setBook] = useState<"all" | "taken" | "skipped">("all");
   const [sort, setSort] = useState<Sort>({ key: "entry_date", dir: "asc" });
   const [offset, setOffset] = useState(0);
@@ -297,7 +333,7 @@ function Trades({ runId, side, ticker, onTicker }: { runId: string; side: string
         </p>
       ) : (
         <DataTable
-          columns={tradeColumns(side)}
+          columns={inside ? intradayTradeColumns(side) : tradeColumns(side)}
           rows={page?.rows ?? []}
           rowKey={(r) => `${r.ticker}-${r.entry_date}`}
           sort={sort}
@@ -580,12 +616,12 @@ export function RunResults({ detail, runs, selected, onSelect, onRestoreCode, on
         <Overview detail={complete} stocks={stocks} onStock={openStock} onAllStocks={() => setTab("stocks")} />
       ) : active === "stocks" ? (
         stocks ? (
-          <Stocks stocks={stocks} onStock={openStock} />
+          <Stocks stocks={stocks} inside={Boolean(complete.summary?.intraday)} onStock={openStock} />
         ) : (
           <p className="text-ink-2">Loading…</p>
         )
       ) : active === "trades" ? (
-        <Trades runId={complete.run_id} side={complete.summary?.settings?.entry.side ?? "long"} ticker={ticker} onTicker={setTicker} />
+        <Trades runId={complete.run_id} side={complete.summary?.settings?.entry.side ?? "long"} inside={Boolean(complete.summary?.intraday)} ticker={ticker} onTicker={setTicker} />
       ) : (
         <Years runId={complete.run_id} />
       )}

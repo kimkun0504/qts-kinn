@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanName, type LabSettings } from "./lab";
-import { base, changed, fromSettings, NUMBERS, readTickers, shown, toPatch } from "./labSettings";
+import { base, changed, fromSettings, NUMBERS, readTickers, shown, timesError, toPatch } from "./labSettings";
 
 const DEFAULTS: LabSettings = {
   period: "search",
@@ -105,5 +105,42 @@ describe("shorts", () => {
     expect(draft.side).toBe("short");
     expect(draft.numbers["book.borrow_rate"]).toBe("3");
     expect(fromSettings(DEFAULTS, { ...DEFAULTS, entry: { ...DEFAULTS.entry, side: "long" } }).side).toBeUndefined();
+  });
+});
+
+describe("an intraday rule on the settings form", () => {
+  const FADE = base(DEFAULTS, {
+    intraday: { enabled: true, read_at: "09:28", exit_at: "09:38", fill: "worst", enter_within: 2 },
+    entry: { side: "short" },
+    params: { min_move: 0.2, min_dollars: 50_000 },
+  });
+
+  it("sends a changed time, a changed fill and a typed parameter, and nothing else", () => {
+    const { patch, errors } = toPatch({ numbers: { "intraday.enter_within": "3" }, read_at: "09:25", fill: "last", params: { min_move: "0.3", min_dollars: " " } }, FADE);
+    expect(errors).toEqual([]);
+    expect(patch).toEqual({ intraday: { read_at: "09:25", fill: "last", enter_within: 3 }, params: { min_move: 0.3 } });
+  });
+
+  it("refuses times that cannot be traded and a parameter that is not a number", () => {
+    expect(toPatch({ numbers: {}, exit_at: "09:20" }, FADE).errors).toEqual(["Out at: after the read time and before 16:00."]);
+    expect(toPatch({ numbers: {}, read_at: "10:00", exit_at: "open" }, FADE).errors).toEqual(["Out at the open needs a read time before 09:30."]);
+    expect(toPatch({ numbers: {}, params: { min_move: "a lot" } }, FADE).errors).toEqual(["min_move: not a number."]);
+    expect(timesError("09:28", "close")).toBeNull();
+    expect(timesError("03:00", "close")).toBe("Read at: after 04:00 and before 16:00.");
+  });
+
+  it("does not check the times of a daily rule, and turns a rule intraday from the form", () => {
+    expect(toPatch({ numbers: {} }, DEFAULTS).errors).toEqual([]);
+    const { patch, errors } = toPatch({ numbers: {}, intraday: true, read_at: "10:00", exit_at: "11:30" }, DEFAULTS);
+    expect(errors).toEqual([]);
+    expect(patch).toEqual({ intraday: { enabled: true, read_at: "10:00", exit_at: "11:30" } });
+    expect(changed({ numbers: {}, intraday: false })).toBe(true);
+    expect(changed({ numbers: {}, params: { min_move: "" } })).toBe(false);
+  });
+
+  it("puts a past run's times and parameters back on the form", () => {
+    const ran: LabSettings = { ...FADE, intraday: { ...FADE.intraday!, exit_at: "close" }, params: { min_move: 0.5, min_dollars: 50_000 } };
+    expect(fromSettings(ran, FADE)).toEqual({ numbers: {}, exit_at: "close", params: { min_move: "0.5" } });
+    expect(fromSettings(DEFAULTS, DEFAULTS)).toEqual({ numbers: {} });
   });
 });
