@@ -60,6 +60,83 @@ def signal(data):
     return data.adj_close.shift(21) / data.adj_close.shift(252) - 1
 ```
 
+## Intraday rules: read at a minute, in and out the same day
+
+A daily rule signals at the close and buys the next open. An **intraday rule** is read at a
+minute you choose, from 04:01 to 15:59 New York time, and its position is closed the same
+day. Turn it on under **Timing** in the settings panel, or in the code:
+
+```python
+"""Premarket fade: short a stock that is up 20% before the open, out by 09:38."""
+
+SETTINGS = {
+    "intraday": {"enabled": True, "read_at": "09:28", "exit_at": "09:38", "fill": "worst"},
+    "entry": {"side": "short"},
+    "exit": {"take_profit": 0.03},
+    "params": {"min_move": 0.20, "min_dollars": 50_000},
+}
+
+
+def signal(data):
+    p = data.params
+    return (data.move >= p["min_move"]) & (data.dollars_so_far >= p["min_dollars"])
+```
+
+`signal` works as before (a table of True/False by session and stock), but it sees the day
+**as it stood at the read time**:
+
+| Field | What it is |
+|---|---|
+| `price` | The last trade before the read time |
+| `move` | `price` ÷ the previous close − 1 (0.2 = up 20% on yesterday's close) |
+| `since_open` | `price` ÷ the day's first regular trade − 1 (empty before 09:30) |
+| `high_so_far`, `low_so_far` | The highest and lowest trade from 04:00 to the read time |
+| `volume_so_far`, `dollars_so_far`, `trades_so_far` | What has traded from 04:00 to the read time |
+| `prev_close` | The previous session's close, in today's share units |
+
+**Daily fields are the session before's.** At 09:28 today's close, volume and filings are not
+known, so in an intraday rule `data.close`, `data.returns`, `data.volume`, `data.earnings` and
+every other field marked *that day* give the previous session's value
+(`data.close.rolling(20).mean()` is the 20-day average up to yesterday). `market_cap`, `adv20`
+and the fundamentals are unchanged. The Data tab marks which is which.
+
+**What happens on a True:**
+
+- **In.** The first minute the stock trades at or after the read time, if that is within
+  *Enter within* minutes (2 unless set); otherwise no trade. One position a stock a session.
+- **Out**, first come: the **take profit** (a resting order: for a short, a buy order that far
+  under the short price, filled at its own price only when a later minute trades through
+  it); the **stop loss**; then the way out you chose: *At a time* (the first minute traded at
+  or after it), *At the open* (the opening auction, for a read time before 09:30) or *At the
+  close* (the closing auction). A minute that reaches the stop and the target counts as the
+  stop. A stock with no trade after the exit time is closed at the day's close.
+- **Fills.** *Worst* (the default): the order gets the worst price of its minute, the low for
+  a sale and the high for a purchase, and so do the stop and the timed exit; no spread is
+  added, so 1× and 2× costs are the same. *Last trade*: the minute's last trade, with the cost
+  model's half-spread added (doubled at 2×). The truth is between the two; a result that
+  needs *Last trade* to be positive depends on getting good fills.
+- **Shorts** pay no borrow fee, because nothing is held overnight. Whether the shares could
+  be borrowed at that minute is **not checked**, and in small stocks that are up sharply it
+  often is not possible.
+- A trade is not set against the universe's average, and the book is not set against SPY:
+  both are daily measures.
+
+**Parameters.** Numbers the code reads as `data.params["name"]` and declares in
+`SETTINGS["params"]` get a box each under **Parameters** in the settings panel, so a
+threshold can be changed and re-run without editing the code (daily rules can use them too).
+Changing one makes new signals, so it is a new run and a new trial; a sweep cannot vary a
+parameter.
+
+**Speed.** The first run at a new read time reads the minute bars before that minute, about
+half a second a month of history, and keeps the result (`lab/cache/intraday/`, the six most
+recent read times). Later runs at the same read time start at once. Intraday fields begin
+45 calendar days before the period, enough for a 20-session average of them.
+
+**Limits.** Signals only (no ranking mode); long or short, not both; sweeps of the stop, the
+target and the position cap; `exit_signal` is ignored. A rule that signals more than a few
+hundred thousand times is refused: tighten it or shorten the period. Template:
+`premarket_fade`.
+
 ## The data
 
 Every field is a DataFrame (sessions × stocks) unless marked. Everything comes through the
@@ -273,7 +350,8 @@ How long each stage of a run took is in its `summary.json` (`timings`) and its `
 ## Sweeps
 
 To see how much a result depends on one setting, pick it under **Sweep** in the settings panel
-(hold, stop loss, take profit, max open positions, or stocks a day in ranking mode) and give 2 to
+(hold, stop loss, take profit, max open positions, or stocks a day in ranking mode; for an
+intraday rule the stop, the target and the position cap) and give 2 to
 12 values (`5, 10, 20, 40`; `none` for no stop or target). Run then tries each value on the
 **same signals and the same costs**, so only that setting changes, and the results show a bar
 for each value and a table of every measure; this run's own value is marked.

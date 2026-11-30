@@ -77,6 +77,11 @@ def test_meta_lists_fields_periods_and_defaults(root):
     status, meta = get(root, "meta")
     assert status == 200 and meta["active_run"] is None
     assert {"close", "trade_size", "revenue"} <= {f["name"] for f in meta["fields"]}
+    fields = {f["name"]: f for f in meta["fields"]}
+    assert fields["move"]["intraday"] and not fields["close"]["intraday"]
+    assert fields["close"]["daily"] and not fields["market_cap"]["daily"]
+    assert meta["defaults"]["intraday"]["enabled"] is False and meta["defaults"]["params"] == {}
+    assert "exit.take_profit" in meta["intraday_sweepable"]
     assert [p["name"] for p in meta["periods"]][:2] == ["search", "early"]
     assert meta["defaults"]["exit"]["hold_days"] == 20
 

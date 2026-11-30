@@ -195,7 +195,7 @@ function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base"
               label="Fill price"
               value={fill}
               options={[
-                ["worst", "Worst price"],
+                ["worst", "Worst"],
                 ["last", "Last trade"],
               ]}
               onChange={(value) => onChange({ ...draft, fill: keep(value, inCode.fill) })}

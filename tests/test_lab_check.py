@@ -71,3 +71,16 @@ def test_errors_come_first_and_serialise():
     assert findings[0].severity == "error"
     assert set(as_dicts(findings)[0]) == {"severity", "message", "line", "column", "end_line",
                                           "end_column"}  # fmt: skip
+
+
+def test_intraday_fields_and_params_are_known_and_bad_intraday_settings_are_errors():
+    good = (
+        'SETTINGS = {"intraday": {"enabled": True, "read_at": "09:28", "exit_at": "09:38"},\n'
+        '            "params": {"min_move": 0.2}}\n\n'
+        "def signal(data):\n    return data.move >= data.params['min_move']\n"
+    )
+    assert check(good) == []
+    late = good.replace('"09:38"', '"09:00"')
+    assert [f.severity for f in check(late)] == ["error"] and "after read_at" in check(late)[
+        0
+    ].message

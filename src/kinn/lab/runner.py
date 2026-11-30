@@ -227,11 +227,13 @@ def _run(run_dir: Path, request: dict, code: str, open_store, progress: _Stages)
     table = metrics.trades_table(trades, taken, data.sessions, list(data.columns), static)
     table.to_parquet(run_dir / "trades.parquet", index=False)
     summary = metrics.summary(table, daily, data.sessions, data.first_row, settings, spy, look)
-    window = entries[data.first_row : data.last_signal_row + (2 if inside else 1)]
+    window = entries[data.first_row : data.last_signal_row + 1]
     timings = progress.finish()
     summary.update(
         schema=SUMMARY_SCHEMA, period_label=_period_label(settings), settings=settings.to_dict(),
-        signals=int(np.count_nonzero(np.isfinite(window) if window.dtype != bool else window)),
+        signals=signalled if inside else int(
+            np.count_nonzero(np.isfinite(window) if window.dtype != bool else window)
+        ),
         universe_stocks=int(len(data.columns)),
         tickers_not_found=getattr(data, "not_found", []),
         sessions=int(data.last_signal_row - data.first_row + 2),

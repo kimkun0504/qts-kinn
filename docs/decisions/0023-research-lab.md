@@ -97,3 +97,23 @@ written at the top of his file, and the syntax error was shown where he could no
     was then saved). The Data tab is a reference with copy buttons, and **every save keeps the
     version before it** (`lab/history/`, the last 200 a file), restorable from a History tab:
     no click or save can lose code again.
+
+**Added 2026-11-30, after the owner's premarket idea had to be tested by a research script**
+(the Lab could express only daily rules: "I want to be able to test these strategies on qts
+kinn application. customizing and testing my thoughts"):
+
+16. **Intraday rules** (`kinn.lab.intraday`, `SETTINGS["intraday"]`). A rule names a read time;
+    `signal(data)` keeps its shape (sessions × stocks) and sees the trades before that minute
+    (`price`, `move`, `since_open`, `…_so_far`), read from the minute bars once a month of
+    history and kept in the Lab's cache by read time. Daily fields known only at the close
+    are served one session late, so an intraday rule cannot read its own day by construction;
+    the lookahead test still runs. A True opens a position in the first minute traded within
+    a set number of minutes and closes it the same day at a resting target, a stop, a time,
+    the opening auction or the closing auction. Fills are the worst price of the minute by
+    default (the research's rule) or the minute's last trade plus the half-spread. Checked
+    against `research/claude/premarket_fade_quick.py`: on 651 trades the two agree to the cent.
+17. **Parameters** (`SETTINGS["params"]`, `data.params`). The form over the code: the numbers
+    a rule depends on are declared in the code and edited in the settings panel, so the owner
+    changes a threshold and runs again without touching the logic. Considered and not built: a
+    rule builder with no code, which would be limited to the conditions built into it and
+    would be a second way to say the same thing.
