@@ -4,6 +4,7 @@ short at 09:28 and bought back six ways.
     cd research/claude
     uv run python premarket_fade.py scan --budget 150 --workers 3
     uv run python premarket_fade.py collect 2005 2023
+    uv run python premarket_fade.py collect 2021 2023 redo
     uv run python premarket_fade.py search
     uv run python premarket_fade.py test up50 micro dip10
 """
@@ -149,7 +150,7 @@ def trade(
     return row
 
 
-def collect(first: int, last: int) -> None:
+def collect(first: int, last: int, redo: bool = False) -> None:
     store = DataStore(load_settings())
     out = folder()
     signals = (
@@ -162,7 +163,7 @@ def collect(first: int, last: int) -> None:
         by_day[row["day"]].append(row)
     for year in range(first, last + 1):
         target = out / f"trades_{year}.parquet"
-        if target.exists():
+        if target.exists() and not redo:
             continue
         found = []
         for day in sorted(d for d in by_day if d.year == year):
@@ -287,7 +288,7 @@ def main() -> None:
     if args.command == "scan":
         scan(args.budget, args.workers)
     elif args.command == "collect":
-        collect(int(args.rest[0]), int(args.rest[1]))
+        collect(int(args.rest[0]), int(args.rest[1]), redo="redo" in args.rest)
     elif args.command == "search":
         search()
     elif args.command == "test":
