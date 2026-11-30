@@ -44,7 +44,7 @@ def trades_table(trades: list[Trade], taken: np.ndarray, dates: np.ndarray, tick
         return pd.DataFrame(columns=["ticker", "signal_date", "entry_date", "exit_date", "reason"])
     get = lambda name: np.array([getattr(t, name) for t in trades])  # noqa: E731
     stock = get("stock")
-    return pd.DataFrame({
+    table = pd.DataFrame({
         "ticker": [tickers[i] for i in stock],
         "name": [static["name"][i] for i in stock],
         "sector": [static["sector"][i] for i in stock],
@@ -61,6 +61,11 @@ def trades_table(trades: list[Trade], taken: np.ndarray, dates: np.ndarray, tick
         "taken": taken, "priority": get("priority"),
         "side": np.where(get("short"), "short", "long"),
     })  # fmt: skip
+    if (get("entry_minute") >= 0).any():  # an intraday rule: the minute in and the minute out
+        clock = lambda minutes: [f"{m // 60:02d}:{m % 60:02d}" if m >= 0 else "" for m in minutes]  # noqa: E731
+        table["entry_time"] = clock(get("entry_minute"))
+        table["exit_time"] = clock(get("exit_minute"))
+    return table
 
 
 def _against(daily_ret: np.ndarray, spy: np.ndarray, first_row: int,

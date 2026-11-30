@@ -22,6 +22,7 @@ from kinn.lab import data as lab_data
 from kinn.lab import store
 from kinn.lab.check import as_dicts, check
 from kinn.lab.settings import (
+    INTRADAY_SWEEPABLE,
     LAST_ENTRY,
     MAX_HOLD,
     PERIODS,
@@ -71,6 +72,7 @@ def meta(root: Path) -> Response:
         "defaults": defaults, "last_entry": str(LAST_ENTRY), "max_hold": MAX_HOLD,
         "max_code": store.MAX_CODE, "active_run": store.active_run(root),
         "folder": str(root), "sweepable": list(SWEEPABLE),
+        "intraday_sweepable": list(INTRADAY_SWEEPABLE),
     }  # fmt: skip
 
 

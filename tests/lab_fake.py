@@ -6,11 +6,12 @@ columns, using DuckDB over Arrow tables (so a universe's SQL is evaluated for re
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import duckdb
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 
 from kinn.data.universe import COMMON_STOCK
 
@@ -50,6 +51,7 @@ def walk(rows: int, start: float, drift: float, seed: int, noise: float = 0.01) 
 
 class FakeStore:
     build_id = "fake-build"
+    bars_id = "fake-bars"
 
     def __init__(
         self,
@@ -124,6 +126,40 @@ class FakeStore:
                 for d, c in zip(self.days, spy, strict=True)
             ]
         )
+
+    def write_minutes(self, folder, bars: dict[tuple[date, str], list[tuple]]) -> None:
+        """Minute bars for some sessions: ``bars[(day, ticker)]`` is rows of (minute of the
+        day, open, high, low, close, volume). One Parquet file a session, as the real store."""
+        by_day: dict[date, list[dict]] = {}
+        for (day, ticker), rows in bars.items():
+            for minute, open_, high, low, close, volume in rows:
+                by_day.setdefault(day, []).append(
+                    {
+                        "symbol": ticker,
+                        "bar_start": datetime.combine(day, time(minute // 60, minute % 60)),
+                        "minute_et": minute,
+                        "open": float(open_),
+                        "high": float(high),
+                        "low": float(low),
+                        "close": float(close),
+                        "volume": int(volume),
+                        "transactions": max(int(volume // 100), 1),
+                    }
+                )
+        self.minute_paths = {}
+        for day, rows in by_day.items():
+            path = folder / f"{day.isoformat()}.parquet"
+            table = pa.Table.from_pylist(rows)
+            table = table.set_column(
+                table.schema.get_field_index("minute_et"), "minute_et",
+                table["minute_et"].cast(pa.int16()),
+            )  # fmt: skip
+            pq.write_table(table, path)
+            self.minute_paths[day] = path
+
+    def minute_files(self, start: date, end: date):
+        paths = getattr(self, "minute_paths", {})
+        return [(d, paths[d]) for d in self.days if start <= d <= end and d in paths]
 
     def _sql(self, sql: str, params: list, **tables) -> pa.Table:
         con = duckdb.connect()

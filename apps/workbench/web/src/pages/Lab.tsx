@@ -429,6 +429,7 @@ function Workspace({ name, runId, meta, onOpen, onChanged }: { name: string; run
   const errors = findings.filter((f) => f.severity === "error");
   const warnings = findings.filter((f) => f.severity === "warning");
 
+  const base = useMemo(() => baseSettings(meta.defaults, file?.settings_in_code ?? null), [meta, file]);
   const run = useCallback(
     async (again = false) => {
       if (busy) return;
@@ -438,7 +439,7 @@ function Workspace({ name, runId, meta, onOpen, onChanged }: { name: string; run
         editor.current?.reveal(blocking.line, blocking.column);
         return;
       }
-      const { patch, errors: wrong } = toPatch(draft);
+      const { patch, errors: wrong } = toPatch(draft, base);
       if (wrong.length) {
         setMessage(wrong.join(" "));
         return;
@@ -468,7 +469,7 @@ function Workspace({ name, runId, meta, onOpen, onChanged }: { name: string; run
         setBusy(false);
       }
     },
-    [busy, findings, draft, name, code, refreshRuns, onChanged, onOpen],
+    [busy, findings, draft, base, name, code, refreshRuns, onChanged, onOpen],
   );
 
   const checkCode = useCallback(
@@ -513,7 +514,6 @@ function Workspace({ name, runId, meta, onOpen, onChanged }: { name: string; run
     }
   };
 
-  const base = useMemo(() => baseSettings(meta.defaults, file?.settings_in_code ?? null), [meta, file]);
   const numbered: RunRow[] = useMemo(() => {
     const trial = new Map<string, number>();
     let next = 1;
