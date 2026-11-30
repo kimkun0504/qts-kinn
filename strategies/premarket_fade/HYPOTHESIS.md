@@ -143,3 +143,43 @@ four-fifths of trades and the 10% orders on an eighth to two-thirds; the unfille
 printed, for `up50 small close`, the mean without the best 5% of trades (1.4% in the search
 years) and the sum of the five worst trades; not in the addendum, the same cell, no new
 trial. (2) 2023: +4.96% on 49 trades, weekly t 1.17. 39 trials in all.
+
+## Addendum, 2026-11-30 17:32 ET: bought back within ten minutes (the owner's correction)
+
+Written before anything below is measured. The owner, on reading the result: "you need to
+short and buyback within 10 mins so for example buy at 928 and at 930 people profit take
+which causes the dip which is when you buy back." The six exits above did not test that: the
+shortest was 10:00 and the resting orders stayed open all day.
+
+**Same signals, same short at the low of the 09:28 minute, same two moves and three sizes.**
+Seven ways to buy back, all by 09:38:
+
+1. `open`: at the **opening auction** (the official opening price).
+2. `m931`: at **09:31** (the high of the first minute traded at or after 09:31).
+3. `m935`: at **09:35**, the same way.
+4. `m938`: at **09:38**, the same way.
+5. `dip3`: a resting buy order **3% under the short price** from the minute after the entry;
+   if it has not filled by 09:38, bought back at 09:38 as in 4.
+6. `dip5`: the same at **5% under**.
+7. `dip10`: the same at **10% under**.
+
+A stock that has not opened by the time named (a delayed open or a halt) is bought back at
+the high of its first minute traded after it. Fills and costs as above: a resting order fills
+at its price only when a later minute trades under it; the opening auction pays the auction
+allowance; timed buy-backs pay the high of their minute; commission both ways; borrow not
+charged and not checked.
+
+2 moves × 3 sizes × 7 exits = **42 cells**, family `premarket_fade`. The same bars: search
+2010 to 2017 (150 trades, 1% a trade after costs, weekly t of 3, six years of eight); test
+2005 to 2009 and 2018 to 2022, each cell that goes forward run once (0.5%, t 2.5, four years
+of five, in both; fewer than 50 trades in 2005 to 2009 is too thin to judge); 2023 once for
+a cell that passes.
+
+Also recorded, as description and not as cells: the lowest price reached between the entry
+and 09:38 against the short price (how deep the dip is, which no order can be sure of
+getting), and the high of the 09:35 minute against that minute's last trade (what the
+worst-price rule costs at the buy-back).
+
+**Known before reading:** from the 39 trials above I know how these groups did to 10:00 and
+to the close in the search years, and that companies of $50M to $300M up 50% or more fade
+over the day in every period. Nothing between 09:28 and 09:38 has been read in any period.
