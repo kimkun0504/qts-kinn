@@ -9,7 +9,7 @@ $50M to $300M up 50% or more, held short to the close. It failed its test on 200
 it is a lead and not a result.**
 
 **Bought back within ten minutes (the owner's correction, read the same evening): all 42
-cells lose in the search years, 0 of 8 years positive in most. Nothing went to a test.** The
+cells lose in the search years, 31 of them in all eight years. Nothing went to a test.** The
 stock does dip on most mornings, but the mornings it does not cost more than the dips pay.
 
 81 trials in all. The holdout is untouched.
@@ -101,7 +101,7 @@ has not filled. Search years 2010 to 2017, mean a trade after costs.
 | | $50M to $300M | 194 | −1.28% | −2.90% | −1.64% | −1.13% | −1.13% | −0.81% | −0.76% |
 | | $300M and over | 133 | −0.60% | −1.70% | −0.64% | −0.37% | −0.35% | −0.18% | −0.31% |
 
-No cell meets the bar; every one is negative, and 35 of the 42 are negative in all eight
+No cell meets the bar; every one is negative, and 31 of the 42 are negative in all eight
 years. The test years were not read for these cells.
 
 **The dip is there on most mornings.** Between the short and 09:38 the lowest trade is a

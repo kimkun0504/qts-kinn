@@ -185,7 +185,7 @@ to the close in the search years, and that companies of $50M to $300M up 50% or 
 over the day in every period. Nothing between 09:28 and 09:38 has been read in any period.
 
 **Results, 2026-11-30 17:35 ET.** In REPORT.md. No cell of the 42 meets the bar: every one is
-negative in the search years (−0.18% to −7.71% a trade) and 35 are negative in all eight
+negative in the search years (−0.18% to −7.71% a trade) and 31 are negative in all eight
 years. No test was run. 81 trials in all. The description went further than named above: the
 last trade of the 09:28 minute against the opening price and the last trades of 09:31, 09:35
 and 09:38, before costs (a fall of 0.1% to 0.5% into the open; the smallest companies 1.5%
