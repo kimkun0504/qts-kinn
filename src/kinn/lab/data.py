@@ -83,6 +83,7 @@ STATIC = ("sector", "industry", "exchange", "name")
 SERIES = ("spy", "universe_return")
 BLANK_CHECK_SIC = "6770"
 BYTES_PER_CELL = 42  # the arrays a run holds before any field the algorithm asks for
+INTRADAY_BYTES_PER_CELL = 44  # the trades before the read time, as an intraday rule holds them
 CACHE_SCHEMA = "lab-prices-1"
 CACHED = ("open", "high", "low", "close", "volume", "dollar_volume", "adv20", "market_cap",
           "returns", "adj_close", "eligible")  # fmt: skip
@@ -237,7 +238,7 @@ class LabData:
 
     def _check_memory(self) -> None:
         cells = len(self.sessions) * len(self.permatickers)
-        need = cells * BYTES_PER_CELL
+        need = cells * (BYTES_PER_CELL + (INTRADAY_BYTES_PER_CELL if self.is_intraday else 0))
         ram = physical_memory()
         if ram and need > MEMORY_SHARE * ram:
             raise DataError(
@@ -517,7 +518,6 @@ class LabData:
             lambda stage, share: self._progress(stage, 0.3 + 0.05 * share),
         )  # fmt: skip
         self._progress(f"Loading the trades before {clock_of(day.read_minute)}", 0.35)
-        snap = intraday.read_snapshots(files, start, end)
         names = ("price", "high_so_far", "low_so_far", "volume_so_far", "dollars_so_far",
                  "trades_so_far", "opened")  # fmt: skip
         arrays = {name: self._empty() for name in names}
@@ -538,6 +538,9 @@ class LabData:
                 symbols.setdefault(symbol, len(symbols))
             lookup = pa.array([symbols[s] for s in listed["symbol"].to_pylist()], pa.int32())
             codes[rows, cols] = lookup.to_numpy()
+            snap = intraday.read_snapshots(
+                [f for f in files if f.name.startswith(f"{year}-")], a, b
+            )
             joined = listed.select(["date", "permaticker", "symbol"]).join(
                 snap, keys=["date", "symbol"], join_type="inner"
             )
