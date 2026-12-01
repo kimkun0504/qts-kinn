@@ -97,4 +97,6 @@ bars before any real run.
 mean trade is −0.002% to −0.004% in all six cells (25.4 million round trips); after costs it
 is −0.10% (large), −0.15% (mid) and −0.20% (small), negative in every year. No test was run.
 6 trials. Before the cells were read, the engine was checked against a separate plain loop on
-four stock-days (26 round trips, same minutes and prices), without looking at returns.
+four stock-days (26 round trips, same minutes and prices), without looking at returns. Afterwards half a year of the large,
+early cell (2017-01 to 2017-06) was run again to look at the Lab page; nothing new was read
+from it.

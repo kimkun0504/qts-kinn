@@ -11,10 +11,11 @@ SETTINGS = {
 def minute_signal(day):
     """Two tables (minutes × stocks): where to buy and where to sell.
 
-    The gap is MACD less its signal line. `lead` is how many minutes ahead of a cross to act:
-    with the gap below zero and rising, it reaches zero in -gap / slope minutes at its present
-    slope. Set lead to 0 to act on the minute the gap has changed sign instead. The numbers
-    come from the settings panel (Parameters)."""
+    The gap is MACD less its signal line. `lead` is how many minutes ahead of a
+    cross to act: with the gap below zero and rising, it reaches zero in
+    -gap / slope minutes at its present slope. Set lead to 0 to act on the minute
+    the gap has changed sign instead. The numbers come from the settings panel
+    (Parameters)."""
     p = day.params
     close = day.close
     macd = (

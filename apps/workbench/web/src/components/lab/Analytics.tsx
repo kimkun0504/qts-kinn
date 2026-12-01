@@ -110,7 +110,9 @@ export function BookPanel({ summary, equity }: { summary: Summary; equity: Equit
       <PanelNote>
         {view === "profit" &&
           (inside
-            ? `Every position is opened and closed inside its own session, so the book holds nothing overnight and is not set against SPY. It had ${dollars(average)} at work on an average day, for the minutes between the read time and the way out.`
+            ? summary.intraday?.by_minute
+              ? `Every position is opened and closed inside its own session, so the book holds nothing overnight and is not set against SPY. At its busiest minute it had ${dollars(average)} at work on an average day.`
+              : `Every position is opened and closed inside its own session, so the book holds nothing overnight and is not set against SPY. It had ${dollars(average)} at work on an average day, for the minutes between the read time and the way out.`
             : matched
               ? side === "both"
                 ? `Longs and shorts together: the dotted line holds SPY at the book's net exposure each day (long value less short value), so it shows how much of the profit the market's direction explains; the dashed line holds SPY with all the capital.`
