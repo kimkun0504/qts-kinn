@@ -23,7 +23,7 @@ from kinn.core.settings import load_settings
 from kinn.costs.model import load as load_costs
 from kinn.data.store import DataStore
 from kinn.lab import algorithm as alg
-from kinn.lab import book, intraday, metrics, store
+from kinn.lab import book, intraday, metrics, minute, store
 from kinn.lab.data import DataError, LabData
 from kinn.lab.engine import Costs, Market, simulate
 from kinn.lab.settings import PERIODS, SettingsError, parse, sweep_settings
@@ -124,7 +124,8 @@ def run(run_dir: Path, open_store: Callable[[], DataStore] | None = None,
                          error=f"The run passed its time limit of {minutes:g} minutes and was "
                                "stopped. Use a shorter period or a narrower universe, or look "
                                "for a slow loop in the code.")  # fmt: skip
-    except (alg.AlgorithmError, SettingsError, DataError, intraday.IntradayError) as error:
+    except (alg.AlgorithmError, SettingsError, DataError, intraday.IntradayError,
+            minute.MinuteError) as error:  # fmt: skip
         store.set_status(run_dir, "failed", stage="Stopped", error=str(error))
     except MemoryError:
         store.set_status(run_dir, "failed", stage="Stopped",
@@ -172,10 +173,75 @@ def _signalled(data: LabData, market: Market, entries: np.ndarray, settings,
     return bars, len(cells)
 
 
+def _run_by_minute(run_dir: Path, request: dict, algorithm, settings, open_store,
+                   progress: _Stages) -> None:  # fmt: skip
+    """A minute rule: every session's bars through ``minute_signal(day)``."""
+    if request.get("sweep"):
+        raise SettingsError("a minute rule cannot be swept yet: change the setting and run again")
+    data_store = open_store() if open_store else DataStore(load_settings())
+    data = LabData(data_store, settings, progress, cache_dir=run_dir.parent.parent / "cache")
+    data.by_minute = True
+    earlier = store.list_runs(run_dir.parent.parent, request["algorithm"])
+    trial = 1 + sum(r["trials"] for r in earlier if r["run_id"] != run_dir.name)
+
+    def rule(day):
+        try:
+            return algorithm.module.minute_signal(day)
+        except AttributeError as error:
+            if "day has no field" in str(error):
+                raise alg.AlgorithmError(f"minute_signal(day): {error}") from None
+            raise alg.AlgorithmError(
+                "minute_signal(day) failed:\n" + alg._user_trace(error)
+            ) from None
+        except Exception as error:  # noqa: BLE001
+            raise alg.AlgorithmError(
+                "minute_signal(day) failed:\n" + alg._user_trace(error)
+            ) from None
+
+    progress("Following your rule minute by minute", 0.36)
+    store.set_status(run_dir, "running", signals_computed=True, trial_number=trial, trials=1)
+    table, daily, look, counts = minute.run(
+        rule, data, settings, load_costs(COST_MODEL),
+        lambda share: progress("Following your rule minute by minute", 0.36 + 0.54 * share),
+    )  # fmt: skip
+    progress("Summarising", 0.92)
+    spy = data.array("spy")
+    table.to_parquet(run_dir / "trades.parquet", index=False)
+    summary = metrics.summary(table, daily, data.sessions, data.first_row, settings, spy, look)
+    timings = progress.finish()
+    summary.update(
+        schema=SUMMARY_SCHEMA, period_label=_period_label(settings), settings=settings.to_dict(),
+        signals=counts["signals"], universe_stocks=int(len(data.columns)),
+        tickers_not_found=getattr(data, "not_found", []), sessions=counts["sessions"],
+        trial_number=trial, trials=1, sweep=None, cost_model=COST_MODEL, has_exit_signal=False,
+        seconds=progress.seconds, timings=timings, cache=getattr(data, "cache_state", None),
+        intraday={**settings.to_dict()["intraday"], "signals": counts["signals"],
+                  "entered": counts["entered"], "by_minute": True},
+    )  # fmt: skip
+    capital = summary.get("capital") or settings.book.position_size
+    store._write(run_dir / "summary.json", summary)
+    store._write(run_dir / "lookahead.json", look)
+    (run_dir / "by_year.json").write_text(json.dumps(metrics.by_year(table, daily, data.sessions)))
+    (run_dir / "by_stock.json").write_text(json.dumps(metrics.by_stock(table)))
+    curve = metrics.equity(daily, data.sessions, spy, data.first_row, capital,
+                           settings.book.position_size)  # fmt: skip
+    (run_dir / "equity.json").write_text(json.dumps(curve))
+    metrics.book_table(daily, data.sessions, data.first_row).to_parquet(run_dir / "book.parquet",
+                                                                        index=False)  # fmt: skip
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest.update(settings=settings.to_dict(), data_build_id=data._store.build_id,
+                    finished_at=datetime.now(UTC).isoformat())  # fmt: skip
+    store._write(run_dir / "manifest.json", manifest)
+    store.set_status(run_dir, "complete", stage="Done", progress=1.0, seconds=progress.seconds)
+
+
 def _run(run_dir: Path, request: dict, code: str, open_store, progress: _Stages) -> None:
     progress("Reading your algorithm", 0.01)
     algorithm = alg.load(code)
     settings = parse(request.get("settings"), algorithm.settings)
+    if algorithm.by_minute:
+        _run_by_minute(run_dir, request, algorithm, settings, open_store, progress)
+        return
     sweep = request.get("sweep")
     variants = sweep_settings(request.get("settings"), algorithm.settings, sweep)
     longest = max([settings, *(v for _, v in variants)], key=lambda s: s.exit.hold_days)

@@ -75,10 +75,19 @@ def check(code: str, library: set[str] | None = None, *, module: bool = False) -
     assigned = {t.id for node in tree.body if isinstance(node, ast.Assign)
                 for t in node.targets if isinstance(t, ast.Name)}  # fmt: skip
 
-    if not module and "signal" not in top and "signal" not in assigned:
+    names = top.keys() | assigned
+    if not module and "signal" not in names and "minute_signal" not in names:
         message = ("Define a function signal(data) that returns a table of True/False (or "
-                   "scores) by date and stock.")  # fmt: skip
+                   "scores) by date and stock, or minute_signal(day) for a rule that trades on "
+                   "every minute.")  # fmt: skip
         findings.append(Finding("error", message, 1, 0, 1, 1))
+    if not module and "signal" in top and "minute_signal" in top:
+        findings.append(_at(top["minute_signal"], "error", "Keep one of signal(data) and "
+                            "minute_signal(day)."))  # fmt: skip
+    node = top.get("minute_signal")
+    if node is not None and len(node.args.posonlyargs) + len(node.args.args) != 1:
+        findings.append(_at(node, "error", "minute_signal takes one argument: "
+                            "minute_signal(day)."))  # fmt: skip
     data_names = {"data"}
     for name in ENTRY_POINTS:
         node = top.get(name)

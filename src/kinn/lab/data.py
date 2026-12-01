@@ -179,6 +179,7 @@ class LabData:
         last = int(np.searchsorted(self.sessions, np.datetime64(last_entry), "right"))
         self.last_signal_row = last - 2  # its entry, the next session, is the last entry day
         self.is_intraday = settings.intraday.enabled
+        self.by_minute = False  # a minute rule: it reads the bars itself, no snapshots
         self._symbols: list[str] = []
         self._load_universe()
 
@@ -513,11 +514,15 @@ class LabData:
         start = max(first - timedelta(days=intraday.WARM_UP_DAYS), self.load_start)
         end = min(last, LAST_DATA_DAY)
         cache = self._cache_dir or Path(tempfile.mkdtemp(prefix="kinn-lab-intraday-"))
-        files = intraday.snapshots(
-            self._store, cache, day.read_minute, start, end,
-            lambda stage, share: self._progress(stage, 0.3 + 0.05 * share),
-        )  # fmt: skip
-        self._progress(f"Loading the trades before {clock_of(day.read_minute)}", 0.35)
+        files = []
+        if self.by_minute:
+            start = first
+        else:
+            files = intraday.snapshots(
+                self._store, cache, day.read_minute, start, end,
+                lambda stage, share: self._progress(stage, 0.3 + 0.05 * share),
+            )  # fmt: skip
+            self._progress(f"Loading the trades before {clock_of(day.read_minute)}", 0.35)
         names = ("price", "high_so_far", "low_so_far", "volume_so_far", "dollars_so_far",
                  "trades_so_far", "opened")  # fmt: skip
         arrays = {name: self._empty() for name in names}

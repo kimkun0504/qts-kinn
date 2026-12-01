@@ -236,7 +236,8 @@ def trade(bars: Bars, settings: Settings, costs: Costs, *, opened: float, closed
     short = settings.entry.side == "short"
     worst = day.fill == "worst"
     leave = day.exit_minute
-    entry = float((bars.low if short else bars.high)[0] if worst else bars.close[0])
+    taken = bars.open if day.fill == "open" else bars.close  # the fill when not the worst price
+    entry = float((bars.low if short else bars.high)[0] if worst else taken[0])
     if not entry > 0:
         return None
     sign = -1.0 if short else 1.0
@@ -271,7 +272,7 @@ def trade(bars: Bars, settings: Settings, costs: Costs, *, opened: float, closed
         if day.exit_at != "close" and at.size:
             j = int(at[0]) + 1
             against = float((bars.high if short else bars.low)[j])
-            price, reason = (against if worst else float(bars.close[j])), TIME
+            price, reason = (against if worst else float(taken[j])), TIME
             exit_minute = int(bars.minute[j])
         else:
             price, reason, auction, exit_minute = closed, AT_CLOSE, True, CLOSE_MINUTE

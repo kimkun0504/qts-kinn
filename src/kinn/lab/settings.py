@@ -68,7 +68,7 @@ class Intraday:
     read_at: str = "09:35"  # the signal sees the trades before this minute
     enter_within: int = 2  # minutes from read_at in which the stock must trade to be entered
     exit_at: str = "close"  # "HH:MM", "close" (the closing auction) or "open" (the opening one)
-    fill: str = "worst"  # "worst": the worst price of the minute; "last": its last trade
+    fill: str = "worst"  # the fill minute's "worst" price, its "last" trade or its "open"
 
     @property
     def read_minute(self) -> int:
@@ -177,8 +177,8 @@ def _intraday(raw: dict, entry: dict) -> Intraday:
         read = minute_of(read_at)
     except SettingsError as error:
         raise SettingsError(f"intraday.read_at: {error}") from None
-    if not FIRST_MINUTE < read < CLOSE_MINUTE:
-        raise SettingsError("intraday.read_at must be after 04:00 and before 16:00")
+    if not FIRST_MINUTE <= read < CLOSE_MINUTE:
+        raise SettingsError("intraday.read_at must be from 04:00 and before 16:00")
     if exit_at == "16:00":
         exit_at = "close"
     if exit_at == "open":
@@ -192,8 +192,8 @@ def _intraday(raw: dict, entry: dict) -> Intraday:
         if not read < leave < CLOSE_MINUTE:
             raise SettingsError("intraday.exit_at must be after read_at and before 16:00, "
                                 "or 'close'")  # fmt: skip
-    if fill not in ("worst", "last"):
-        raise SettingsError("intraday.fill must be 'worst' or 'last'")
+    if fill not in ("worst", "last", "open"):
+        raise SettingsError("intraday.fill must be 'worst', 'last' or 'open'")
     within = _number(raw, "intraday", "enter_within", low=1, high=30, integer=True)
     if enabled and entry.get("mode") != "signal":
         raise SettingsError("an intraday rule needs entry.mode 'signal' (True where it trades)")
