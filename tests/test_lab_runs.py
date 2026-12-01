@@ -22,6 +22,7 @@ PERIOD = {
     "end": "2015-09-30",
     "universe": {"min_market_cap": 1e6},
 }
+LOOSE = {"min_market_cap": 1e6, "max_market_cap": None, "min_dollar_volume": 0, "min_price": 0}
 GOOD = '''"""Buy after two up days."""
 
 SETTINGS = {"exit": {"hold_days": 5}, "book": {"max_positions": 2}}
@@ -107,7 +108,10 @@ def test_a_run_whose_process_died_is_marked_interrupted(root):
 def test_templates_are_listed_with_their_code():
     names = [t["name"] for t in store.templates()]
     assert {"big_prints", "momentum_rank", "rsi_reversal"} <= set(names)
-    assert all(t["description"] and "def signal" in t["code"] for t in store.templates())
+    assert all(t["description"] for t in store.templates())
+    assert all(
+        "def signal" in t["code"] or "def minute_signal" in t["code"] for t in store.templates()
+    )
 
 
 # -- whole runs ---------------------------------------------------------------------------
@@ -271,7 +275,7 @@ def test_every_template_runs(root, fake, template):
         fake,
         name=template.replace("_", "-"),
         code=code,
-        settings={**PERIOD, "universe": {"min_market_cap": 1e6, "max_market_cap": None}},
+        settings={**PERIOD, "universe": {**LOOSE}},
     )
     state = store.status(run_dir)
     assert state["state"] == "complete", state.get("error")
@@ -433,7 +437,7 @@ def test_the_selfcheck_passes_on_good_templates(fake):
     from kinn.lab import commands
 
     lines = []
-    small = {**PERIOD, "universe": {"min_market_cap": 1e6, "max_market_cap": None}}
+    small = {**PERIOD, "universe": {**LOOSE}}
     run = partial(runner.run, open_store=lambda: fake)
     code = commands.selfcheck(out=lines.append, runner=run, period=small)
     assert code == 0, lines

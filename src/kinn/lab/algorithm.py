@@ -43,6 +43,11 @@ class Algorithm:
     def has_exit(self) -> bool:
         return callable(getattr(self.module, "exit_signal", None))
 
+    @property
+    def by_minute(self) -> bool:
+        """A minute rule: ``minute_signal(day)`` instead of ``signal(data)``."""
+        return callable(getattr(self.module, "minute_signal", None))
+
 
 def _user_trace(error: BaseException) -> str:
     """The traceback from the owner's file down, with his line numbers."""
@@ -77,9 +82,15 @@ def load(code: str) -> Algorithm:
         exec(compiled, module.__dict__)  # noqa: S102 - the owner's own code, in the worker
     except Exception as error:  # noqa: BLE001 - any failure while loading is reported
         raise AlgorithmError("Your code failed while loading:\n" + _user_trace(error)) from None
-    if not callable(getattr(module, "signal", None)):
+    found = [name for name in ("signal", "minute_signal") if callable(getattr(module, name, None))]
+    if len(found) == 2:
+        raise AlgorithmError("Your code has both signal(data) and minute_signal(day). Keep one: "
+                             "signal for a rule read once a day, minute_signal for one that "
+                             "trades on every minute.")  # fmt: skip
+    if not found:
         raise AlgorithmError("Your code needs a function `signal(data)` that returns a table of "
-                             "True/False (or scores) by date and stock.")  # fmt: skip
+                             "True/False (or scores) by date and stock (or `minute_signal(day)` "
+                             "for a rule that trades on every minute).")  # fmt: skip
     return Algorithm(module, (module.__doc__ or "").strip().split("\n")[0])
 
 

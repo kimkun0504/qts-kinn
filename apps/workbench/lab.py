@@ -22,6 +22,7 @@ from kinn.lab import data as lab_data
 from kinn.lab import store
 from kinn.lab.check import as_dicts, check
 from kinn.lab.settings import (
+    INTRADAY_SWEEPABLE,
     LAST_ENTRY,
     MAX_HOLD,
     PERIODS,
@@ -71,6 +72,7 @@ def meta(root: Path) -> Response:
         "defaults": defaults, "last_entry": str(LAST_ENTRY), "max_hold": MAX_HOLD,
         "max_code": store.MAX_CODE, "active_run": store.active_run(root),
         "folder": str(root), "sweepable": list(SWEEPABLE),
+        "intraday_sweepable": list(INTRADAY_SWEEPABLE),
     }  # fmt: skip
 
 
@@ -366,8 +368,10 @@ def trades(root: Path, run_id: str, query: dict) -> Response:
         source = _parquet(path)
         sql_where = " and ".join(where)
         total = con.execute(f"select count(*) from {source} where {sql_where}", params).fetchone()
+        columns = [c[0] for c in con.execute(f"select * from {source} limit 0").description]
+        then = "entry_date, ticker, entry_time" if "entry_time" in columns else "entry_date, ticker"
         rows = con.execute(
-            f"select * from {source} where {sql_where} order by {sort} {order}, entry_date, ticker "
+            f"select * from {source} where {sql_where} order by {sort} {order}, {then} "
             "limit ? offset ?", [*params, limit, offset],
         ).fetchdf()  # fmt: skip
     finally:

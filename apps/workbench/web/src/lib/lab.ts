@@ -4,6 +4,21 @@ export interface Field {
   name: string;
   description: string;
   known: string;
+  /** Read from the minute bars: in an intraday rule only. */
+  intraday?: boolean;
+  /** A daily figure: an intraday rule gets the session before's. */
+  daily?: boolean;
+  /** One session's minute bars: read as day.<name> in a minute rule. */
+  minute?: boolean;
+}
+
+/** A rule read and traded inside one day. */
+export interface IntradaySettings {
+  enabled: boolean;
+  read_at: string;
+  enter_within: number;
+  exit_at: string;
+  fill: "worst" | "last" | "open";
 }
 
 export interface PeriodInfo {
@@ -28,6 +43,8 @@ export interface LabSettings {
   entry: { mode: "signal" | "rank"; top_n: number; rank_order: "highest" | "lowest"; side?: "long" | "short" | "both" };
   exit: { hold_days: number; stop_loss: number | null; take_profit: number | null };
   book: { position_size: number; max_positions: number; borrow_rate?: number };
+  intraday?: IntradaySettings;
+  params?: Record<string, number>;
 }
 
 /** What the page sends: only the settings the owner changed. */
@@ -38,6 +55,8 @@ export type SettingsPatch = {
   universe?: Partial<LabSettings["universe"]>;
   entry?: Partial<LabSettings["entry"]>;
   exit?: Partial<LabSettings["exit"]>;
+  intraday?: Partial<IntradaySettings>;
+  params?: Record<string, number>;
   book?: Partial<LabSettings["book"]>;
 };
 
@@ -51,6 +70,7 @@ export interface Meta {
   active_run: string | null;
   folder: string;
   sweepable?: string[];
+  intraday_sweepable?: string[];
 }
 
 export interface SweepRequest {
@@ -194,6 +214,7 @@ export interface Summary {
   trial_number?: number;
   trials?: number;
   sweep?: { field: string; values: number } | null;
+  intraday?: (IntradaySettings & { signals: number; entered: number; by_minute?: boolean }) | null;
   cost_model?: string;
   has_exit_signal?: boolean;
   seconds?: number;
@@ -308,6 +329,8 @@ export interface TradeRow {
   over: number;
   taken: boolean;
   side?: "long" | "short";
+  entry_time?: string;
+  exit_time?: string;
 }
 
 /** A problem the Lab's code check found (it reads the code, never runs it). */

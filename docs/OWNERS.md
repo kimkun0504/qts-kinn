@@ -75,6 +75,8 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/big_prints` | claude | 2026-11-18 | quiet up days traded in unusually large pieces |
 | `strategies/seasonality` | claude | 2026-11-23 | closed: same-month seasonality, 4 cells, none passes (−0.29% to +0.03% a month) |
 | `strategies/asset_growth` | claude | 2026-11-23 | closed: slow asset growers, 4 cells, all lose after costs |
+| `strategies/premarket_fade` | claude | 2026-11-30 | closed: short at 09:28 a stock up 20% before the open (owner's idea); the dip exits lose all day and within ten minutes (81 trials), one hold-to-the-close cell is a lead |
+| `strategies/macd_minute` | claude | 2026-12-01 | closed: MACD crosses on one-minute bars (owner's idea), 6 cells, no edge before costs |
 | `strategies/<new>` | whoever claims it | | one owner per strategy |
 | `research/claude` | claude | | sandbox |
 | `research/gpt`, `research/external` | gpt | | sandbox; Astra's delivery lands in `external/` |

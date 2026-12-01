@@ -27,9 +27,10 @@ import numpy as np
 from kinn.costs.model import CostModel
 from kinn.lab.settings import Settings
 
-REASONS = ("hold", "stop", "target", "exit signal", "stopped trading", "data end")
+REASONS = ("hold", "stop", "target", "exit signal", "stopped trading", "data end", "time",
+           "the open", "the close")  # fmt: skip
 SESSIONS_PER_YEAR = 252
-HOLD, STOP, TARGET, EXIT_SIGNAL, STOPPED, DATA_END = range(6)
+HOLD, STOP, TARGET, EXIT_SIGNAL, STOPPED, DATA_END, TIME, AT_OPEN, AT_CLOSE = range(9)
 
 
 @dataclass
@@ -91,6 +92,8 @@ class Trade:
     priority: float
     short: bool = False
     borrow: float = 0.0
+    entry_minute: int = -1  # minutes after midnight, New York; -1 for a daily rule
+    exit_minute: int = -1
 
 
 def _first_exit(m: Market, n: int, e: int, hold: int, stop: float | None, target: float | None,
@@ -153,13 +156,24 @@ class Costs:
         self.model = model
 
     def side(self, *, side: str, price: float, value: float, adv: float, auction: bool,
-             forced: bool = False) -> tuple[float, float]:  # fmt: skip
-        """(fees and commission, slippage at 1×) for one order."""
+             forced: bool = False, passive: bool = False,
+             slippage: bool = True) -> tuple[float, float]:  # fmt: skip
+        """(fees and commission, slippage at 1×) for one order. ``passive``: a resting order
+        filled at its own price. ``slippage=False``: the price already is the worst of its
+        minute, so no spread is added."""
         shares = max(int(round(value / price)), 1) if price > 0 else 1
         if auction:
             commission, fees = self.model.order_fees(side=side, value=value, marketable=0,
                                                      passive=0, auction=shares)  # fmt: skip
             slippage = self.model.auction_slippage(price=price, shares=shares, forced=forced)
+        elif passive:
+            commission, fees = self.model.order_fees(side=side, value=value, marketable=0,
+                                                     passive=shares, auction=0)  # fmt: skip
+            return commission + fees, 0.0
+        elif not slippage:
+            commission, fees = self.model.order_fees(side=side, value=value, marketable=shares,
+                                                     passive=0, auction=0)  # fmt: skip
+            return commission + fees, 0.0
         else:
             commission, fees = self.model.order_fees(side=side, value=value, marketable=shares,
                                                      passive=0, auction=0)  # fmt: skip
