@@ -163,9 +163,9 @@ describe("the Lab", () => {
       return inner(url, init);
     });
     render(<Lab name="two_up" onOpen={onOpen} />);
-    await screen.findByRole("heading", { name: "two_up" });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Run" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(await screen.findByText(/has run before/, undefined, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText(/has run before/)).toBeTruthy();
     expect(onOpen).not.toHaveBeenCalledWith("two_up", RUN);
     fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("two_up", RUN));
