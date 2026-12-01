@@ -206,7 +206,10 @@ def _run_by_minute(run_dir: Path, request: dict, algorithm, settings, open_store
     )  # fmt: skip
     progress("Summarising", 0.92)
     spy = data.array("spy")
-    table.to_parquet(run_dir / "trades.parquet", index=False)
+    floats = ("entry_price", "exit_price", "value", "gross", "net", "net_2x", "profit",
+              "benchmark", "over", "priority")  # fmt: skip
+    small = {c: "float32" for c in floats if c in table}
+    table.astype(small).to_parquet(run_dir / "trades.parquet", index=False, compression="zstd")
     summary = metrics.summary(table, daily, data.sessions, data.first_row, settings, spy, look)
     timings = progress.finish()
     summary.update(

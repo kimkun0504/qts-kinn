@@ -117,3 +117,15 @@ kinn application. customizing and testing my thoughts"):
     changes a threshold and runs again without touching the logic. Considered and not built: a
     rule builder with no code, which would be limited to the conditions built into it and
     would be a second way to say the same thing.
+
+**Added 2026-12-01, for the owner's MACD idea** (an indicator followed minute by minute, with
+several round trips a stock a day, which a rule read once a day cannot say):
+
+18. **Minute rules** (`kinn.lab.minute`). `minute_signal(day)` gets one session's one-minute
+    bars (minutes × stocks, from 04:00) and returns where to get in and where to get out; the
+    Lab acts on each in the next minute the stock trades, keeps one position a stock, and
+    closes everything at the end of the window. A third fill, the next minute's first trade
+    plus the half-spread, is the default for these rules. Trades are kept as columns, not
+    objects, and costed with the cost model's own arithmetic on arrays (tested equal to it
+    order by order). The lookahead check cuts sessions at mid-window. Checked on real data
+    against a separate plain loop on four stock-days: the same 26 round trips.

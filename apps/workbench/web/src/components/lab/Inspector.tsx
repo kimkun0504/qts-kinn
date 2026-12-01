@@ -14,6 +14,8 @@ interface InspectorProps {
   name: string;
   historyKey: number;
   onRestore: (code: string, version: Version) => void;
+  /** The code defines minute_signal(day): a rule that trades on every minute. */
+  byMinute?: boolean;
 }
 
 // One control width and one row height for every setting, so the column reads as a table.
@@ -126,7 +128,7 @@ function Parameters({ base, draft, onChange }: Pick<InspectorProps, "base" | "dr
 }
 
 /** Daily or inside the day, and for an intraday rule its read time, its way out and its fills. */
-function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base" | "draft" | "onChange"> & { children: ReactNode }) {
+function Timing({ base, draft, onChange, byMinute, children }: Pick<InspectorProps, "base" | "draft" | "onChange" | "byMinute"> & { children: ReactNode }) {
   const inCode = base.intraday ?? NO_INTRADAY;
   const inside = draft.intraday ?? inCode.enabled;
   const readAt = draft.read_at ?? inCode.read_at;
@@ -150,11 +152,11 @@ function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base"
       </Row>
       {inside && (
         <>
-          <Row label="Read at" htmlFor="lab-read-at">
+          <Row label={byMinute ? "Trade from" : "Read at"} htmlFor="lab-read-at">
             <input
               id="lab-read-at"
               type="time"
-              min="04:01"
+              min="04:00"
               max="15:59"
               value={readAt}
               onChange={(event) => onChange({ ...draft, read_at: keep(event.target.value, inCode.read_at) })}
@@ -162,7 +164,7 @@ function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base"
             />
           </Row>
           {children}
-          <Row label="Out" htmlFor="lab-exit-way">
+          <Row label={byMinute ? "Flat by" : "Out"} htmlFor="lab-exit-way">
             <select
               id="lab-exit-way"
               value={way}
@@ -172,13 +174,13 @@ function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base"
               }}
               className={`${control} px-2`}
             >
-              <option value="time">At a time</option>
-              <option value="open">At the open</option>
-              <option value="close">At the close</option>
+              <option value="time">{byMinute ? "A time" : "At a time"}</option>
+              {!byMinute && <option value="open">At the open</option>}
+              <option value="close">{byMinute ? "The close" : "At the close"}</option>
             </select>
           </Row>
           {way === "time" && (
-            <Row label="Out at" htmlFor="lab-exit-at">
+            <Row label={byMinute ? "Flat at" : "Out at"} htmlFor="lab-exit-at">
               <input
                 id="lab-exit-at"
                 type="time"
@@ -196,7 +198,8 @@ function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base"
               value={fill}
               options={[
                 ["worst", "Worst"],
-                ["last", "Last trade"],
+                ["open", "First"],
+                ["last", "Last"],
               ]}
               onChange={(value) => onChange({ ...draft, fill: keep(value, inCode.fill) })}
             />
@@ -212,7 +215,7 @@ function Timing({ base, draft, onChange, children }: Pick<InspectorProps, "base"
   );
 }
 
-function Settings({ meta, base, draft, onChange }: Pick<InspectorProps, "meta" | "base" | "draft" | "onChange">) {
+function Settings({ meta, base, draft, onChange, byMinute }: Pick<InspectorProps, "meta" | "base" | "draft" | "onChange" | "byMinute">) {
   const inside = draft.intraday ?? (base.intraday ?? NO_INTRADAY).enabled;
   const period = draft.period ?? base.period;
   const mode = inside ? "signal" : (draft.mode ?? base.entry.mode);
@@ -261,7 +264,7 @@ function Settings({ meta, base, draft, onChange }: Pick<InspectorProps, "meta" |
         )}
       </Group>
       <Parameters base={base} draft={draft} onChange={onChange} />
-      <Timing base={base} draft={draft} onChange={onChange}>
+      <Timing base={base} draft={draft} onChange={onChange} byMinute={byMinute}>
         {number("intraday.enter_within")}
       </Timing>
       <Group title="Universe">
@@ -438,7 +441,21 @@ const EXAMPLES: Record<string, string> = {
   eps: "data.eps / data.eps.shift(252) - 1",
 };
 
+const MINUTE_EXAMPLES: Record<string, string> = {
+  close: "day.close.ewm(span=12, adjust=False).mean()",
+  open: "day.open.ffill()",
+  high: "day.high.cummax()",
+  low: "day.low.cummin()",
+  volume: "day.volume.cumsum()",
+  traded: "day.traded.rolling(5).sum() >= 3",
+  prev_close: "day.close / day.prev_close - 1",
+  minutes: "day.minutes >= 570",
+  date: "day.date.weekday() == 0",
+  params: 'day.params["lead"]',
+};
+
 function example(f: Field): string {
+  if (f.minute) return MINUTE_EXAMPLES[f.name] ?? `day.${f.name}`;
   if (EXAMPLES[f.name]) return EXAMPLES[f.name];
   if (STATIC.has(f.name)) return `data.${f.name}["AAPL"]`;
   if (SERIES.has(f.name)) return `data.${f.name}.pct_change(20)`;
@@ -448,7 +465,8 @@ function example(f: Field): string {
 
 /** The fields, as a reference. Nothing here writes into the code: a field is copied, or typed
  *  in the editor, where data. offers every name. */
-function Fields({ meta, inside }: { meta: Meta; inside: boolean }) {
+function Fields({ meta, inside, byMinute }: { meta: Meta; inside: boolean; byMinute?: boolean }) {
+  const prefix = byMinute ? "day" : "data";
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -462,13 +480,19 @@ function Fields({ meta, inside }: { meta: Meta; inside: boolean }) {
     setCopied(text);
   };
   const words = search.trim().toLowerCase();
-  const rows = meta.fields.filter((f) => (inside || !f.intraday) && (!words || f.name.includes(words) || f.description.toLowerCase().includes(words)));
+  const rows = meta.fields.filter((f) => (byMinute ? f.minute : !f.minute && (inside || !f.intraday)) && (!words || f.name.includes(words) || f.description.toLowerCase().includes(words)));
   return (
     <div className="flex flex-col">
       <div className="sticky top-0 z-[1] border-b border-line-soft bg-surface px-4 py-3">
         <input type="search" aria-label="Find a field" placeholder="Find a field" value={search} onChange={(e) => setSearch(e.target.value)} className={`${control} px-2.5 placeholder:text-ink-3`} />
         <p role="status" className="m-0 mt-2 min-h-[18px] text-[12px] text-ink-3">
-          {copied ? `Copied ${copied}` : inside ? "An intraday rule sees the trades before its read time; daily figures are the session before's." : "Type data. in the code to pick a field."}
+          {copied
+            ? `Copied ${copied}`
+            : byMinute
+              ? "A minute rule gets one session at a time: tables of minutes × stocks from 04:00."
+              : inside
+                ? "An intraday rule sees the trades before its read time; daily figures are the session before's."
+                : "Type data. in the code to pick a field."}
         </p>
       </div>
       <ul className="m-0 list-none p-0">
@@ -495,10 +519,10 @@ function Fields({ meta, inside }: { meta: Meta; inside: boolean }) {
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => copy(`data.${f.name}`)}
+                      onClick={() => copy(`${prefix}.${f.name}`)}
                       className="h-7 cursor-pointer rounded-md border border-line bg-surface px-2.5 text-[12px] font-medium text-ink hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      Copy data.{f.name}
+                      Copy {prefix}.{f.name}
                     </button>
                     <button
                       type="button"
@@ -520,7 +544,7 @@ function Fields({ meta, inside }: { meta: Meta; inside: boolean }) {
 }
 
 /** The panel beside the editor: the run's settings, and the data the code can use. */
-export function Inspector({ meta, base, draft, onChange, name, historyKey, onRestore }: InspectorProps) {
+export function Inspector({ meta, base, draft, onChange, name, historyKey, onRestore, byMinute }: InspectorProps) {
   const [tab, setTab] = useState<"settings" | "data" | "history">("settings");
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -556,9 +580,9 @@ export function Inspector({ meta, base, draft, onChange, name, historyKey, onRes
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === "settings" ? (
-          <Settings meta={meta} base={base} draft={draft} onChange={onChange} />
+          <Settings meta={meta} base={base} draft={draft} onChange={onChange} byMinute={byMinute} />
         ) : tab === "data" ? (
-          <Fields meta={meta} inside={draft.intraday ?? (base.intraday ?? NO_INTRADAY).enabled} />
+          <Fields meta={meta} inside={draft.intraday ?? (base.intraday ?? NO_INTRADAY).enabled} byMinute={byMinute} />
         ) : (
           <History kind="algorithms" name={name} refresh={historyKey} onRestore={onRestore} />
         )}

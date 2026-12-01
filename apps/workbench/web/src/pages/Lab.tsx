@@ -651,7 +651,7 @@ function Workspace({ name, runId, meta, onOpen, onChanged }: { name: string; run
                 onSave={save}
                 onRun={() => run()}
                 onFormat={tidy}
-                fields={meta.fields}
+                fields={meta.fields.filter((f) => !f.minute)}
                 label={`${name}.py`}
                 check={checkCode}
                 onFindings={setFindings}
@@ -668,6 +668,7 @@ function Workspace({ name, runId, meta, onOpen, onChanged }: { name: string; run
               onChange={setDraft}
               name={name}
               historyKey={historyKey}
+              byMinute={/^def minute_signal\(/m.test(code)}
               onRestore={(older, version) => {
                 setCode(older);
                 setNote(`Restored the version saved ${when(version.saved_at)}. Save to keep it; ⌘Z in the editor undoes the restore.`);
@@ -816,7 +817,16 @@ function ModuleWorkspace({ module, meta, onOpen, onChanged }: { module: string; 
         <div className="grid lg:h-[min(64vh,680px)] lg:grid-cols-[minmax(0,1fr)_336px]">
           <div className="h-[460px] min-w-0 lg:h-full">
             {code != null ? (
-              <CodeEditor ref={editor} value={code} onChange={setCode} onSave={save} fields={meta.fields} label={`lab/${module}.py`} check={checkCode} onFindings={setFindings} />
+              <CodeEditor
+                ref={editor}
+                value={code}
+                onChange={setCode}
+                onSave={save}
+                fields={meta.fields.filter((f) => !f.minute)}
+                label={`lab/${module}.py`}
+                check={checkCode}
+                onFindings={setFindings}
+              />
             ) : (
               <p className="m-0 px-4 py-6 text-ink-2">Opening {module}…</p>
             )}

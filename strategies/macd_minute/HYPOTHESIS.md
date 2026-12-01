@@ -92,3 +92,9 @@ frequent intraday trades in small stocks lose to costs. No MACD result has been 
 Through the Lab's new minute rules (`minute_signal(day)`, template `macd_cross`), built for
 this study and for the owner to change the numbers himself. The engine is tested on made-up
 bars before any real run.
+
+**Results, 2026-12-01 08:56 ET.** In REPORT.md. No cell meets the bar. Before any cost the
+mean trade is −0.002% to −0.004% in all six cells (25.4 million round trips); after costs it
+is −0.10% (large), −0.15% (mid) and −0.20% (small), negative in every year. No test was run.
+6 trials. Before the cells were read, the engine was checked against a separate plain loop on
+four stock-days (26 round trips, same minutes and prices), without looking at returns.

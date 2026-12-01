@@ -166,8 +166,8 @@ function Facts({ detail }: { detail: RunDetail }) {
     ],
     ...(inside
       ? ([
-          ["Read at, out at", `${inside.read_at}, ${outAt(inside.exit_at)}`],
-          ["Fills", inside.fill === "worst" ? "The worst price of the minute" : "The minute's last trade, plus the spread"],
+          inside.by_minute ? ["Trades from, flat by", `${inside.read_at}, ${outAt(inside.exit_at)}`] : ["Read at, out at", `${inside.read_at}, ${outAt(inside.exit_at)}`],
+          ["Fills", inside.fill === "worst" ? "The worst price of the minute" : inside.fill === "open" ? "The next minute's first trade, plus the spread" : "The minute's last trade, plus the spread"],
           ["Entered", `${int(inside.entered)} of ${int(inside.signals)} signals (the rest did not trade within ${inside.enter_within} min)`],
         ] as [string, string][])
       : []),

@@ -126,7 +126,8 @@ describe("an intraday rule on the settings form", () => {
     expect(toPatch({ numbers: {}, read_at: "10:00", exit_at: "open" }, FADE).errors).toEqual(["Out at the open needs a read time before 09:30."]);
     expect(toPatch({ numbers: {}, params: { min_move: "a lot" } }, FADE).errors).toEqual(["min_move: not a number."]);
     expect(timesError("09:28", "close")).toBeNull();
-    expect(timesError("03:00", "close")).toBe("Read at: after 04:00 and before 16:00.");
+    expect(timesError("03:00", "close")).toBe("Read at: from 04:00 and before 16:00.");
+    expect(timesError("04:00", "12:00")).toBeNull();
   });
 
   it("does not check the times of a daily rule, and turns a rule intraday from the form", () => {

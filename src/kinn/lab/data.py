@@ -27,7 +27,7 @@ import pyarrow.compute as pc
 
 from kinn.data.store import MAX_GAP_DAYS, DataStore
 from kinn.data.universe import Universe
-from kinn.lab import intraday
+from kinn.lab import intraday, minute
 from kinn.lab.settings import FIRST_DAY, Settings, clock_of
 
 LAST_DATA_DAY = date(2023, 11, 8)  # the day before the holdout starts
@@ -147,7 +147,9 @@ def catalog() -> list[dict]:
              for n, (d, k) in FIELDS.items()]  # fmt: skip
     inside = [{"name": n, "description": d, "known": k, "intraday": True, "daily": False}
               for n, (d, k) in intraday.FIELDS.items()]  # fmt: skip
-    return inside + daily
+    by_minute = [{"name": n, "description": d, "known": "that minute", "intraday": False,
+                  "daily": False, "minute": True} for n, d in minute.FIELDS.items()]  # fmt: skip
+    return [{"minute": False, **f} for f in inside + daily] + by_minute
 
 
 class LabData:

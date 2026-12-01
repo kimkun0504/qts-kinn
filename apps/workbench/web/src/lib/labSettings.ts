@@ -42,7 +42,7 @@ function minutes(clock: string): number {
 export function timesError(readAt: string, exitAt: string): string | null {
   if (!CLOCK.test(readAt)) return "Read at: a time like 09:28.";
   const read = minutes(readAt);
-  if (read <= 240 || read >= 960) return "Read at: after 04:00 and before 16:00.";
+  if (read < 240 || read >= 960) return "Read at: from 04:00 and before 16:00.";
   if (exitAt === "close") return null;
   if (exitAt === "open") return read < 570 ? null : "Out at the open needs a read time before 09:30.";
   if (!CLOCK.test(exitAt)) return "Out at: a time like 09:38.";
@@ -65,7 +65,7 @@ export interface Draft {
   intraday?: boolean;
   read_at?: string;
   exit_at?: string;
-  fill?: "worst" | "last";
+  fill?: "worst" | "last" | "open";
   /** The code's own numbers (SETTINGS["params"]), as typed. */
   params?: Record<string, string>;
   numbers: Record<string, string>;

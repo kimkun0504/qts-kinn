@@ -8,6 +8,8 @@ export interface Field {
   intraday?: boolean;
   /** A daily figure: an intraday rule gets the session before's. */
   daily?: boolean;
+  /** One session's minute bars: read as day.<name> in a minute rule. */
+  minute?: boolean;
 }
 
 /** A rule read and traded inside one day. */
@@ -16,7 +18,7 @@ export interface IntradaySettings {
   read_at: string;
   enter_within: number;
   exit_at: string;
-  fill: "worst" | "last";
+  fill: "worst" | "last" | "open";
 }
 
 export interface PeriodInfo {
@@ -212,7 +214,7 @@ export interface Summary {
   trial_number?: number;
   trials?: number;
   sweep?: { field: string; values: number } | null;
-  intraday?: (IntradaySettings & { signals: number; entered: number }) | null;
+  intraday?: (IntradaySettings & { signals: number; entered: number; by_minute?: boolean }) | null;
   cost_model?: string;
   has_exit_signal?: boolean;
   seconds?: number;

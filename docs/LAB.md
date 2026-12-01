@@ -137,6 +137,70 @@ target and the position cap; `exit_signal` is ignored. A rule that signals more 
 hundred thousand times is refused: tighten it or shorten the period. Template:
 `premarket_fade`.
 
+## Minute rules: trade on every minute
+
+An intraday rule is read once a day. A **minute rule** follows each stock minute by minute
+and can trade it many times a day. Write `minute_signal(day)` instead of `signal(data)`:
+
+```python
+"""MACD on one-minute bars: buy just before it crosses up, sell just before it crosses down."""
+
+SETTINGS = {
+    "intraday": {"enabled": True, "read_at": "04:00", "exit_at": "12:00", "fill": "open"},
+    "params": {"fast": 12, "slow": 26, "signal": 9, "lead": 2},
+}
+
+
+def minute_signal(day):
+    p = day.params
+    close = day.close
+    macd = (
+        close.ewm(span=p["fast"], adjust=False).mean()
+        - close.ewm(span=p["slow"], adjust=False).mean()
+    )
+    gap = macd - macd.ewm(span=p["signal"], adjust=False).mean()
+    slope = gap.diff()
+    soon = -gap / slope <= p["lead"]
+    return (gap < 0) & (slope > 0) & soon, (gap > 0) & (slope < 0) & soon
+```
+
+The Lab calls it once a session with `day`, that session's one-minute bars from 04:00 to the
+end of the window, for the stocks in the universe that morning. It returns **two tables** of
+True/False shaped like `day.close` (a row a minute, a column a stock): where to get in and
+where to get out.
+
+| On `day` | What it is |
+|---|---|
+| `close` | The minute's last trade, carried forward through minutes without one |
+| `open`, `high`, `low` | The minute's first, highest and lowest trade (empty when nothing traded) |
+| `volume`, `traded` | Shares traded in the minute; whether anything traded |
+| `prev_close` | The previous session's close, a value a stock |
+| `minutes` | The row labels: minutes of the day, 240 for 04:00, 570 for 09:30 |
+| `date`, `params` | The session's date; the numbers from the settings panel |
+
+- **Orders.** A True on a minute's row is acted on in the next minute the stock trades: a way
+  in only within *Enter within* minutes (otherwise dropped), a way out whenever it next
+  trades. One position a stock at a time; after getting out it can get in again.
+- **The window.** *Trade from* is the first minute a signal counts (indicators still see the
+  bars from 04:00 before it). No position is opened when its fill could fall past *Flat by*,
+  and at that time everything is closed at the next trade (at the day's close if the stock
+  does not trade again).
+- **Fills.** *First*: the first trade of the fill minute plus the half-spread (the usual
+  choice for a rule that acts on a finished bar). *Last*: its last trade plus the half-spread.
+  *Worst*: its worst price and no spread. Stop loss and take profit work as in an intraday
+  rule.
+- **Each session starts fresh.** Nothing is carried from the day before, so an indicator is
+  still warming up in its first minutes.
+- **Lookahead.** On six sessions the rule is run again on the bars cut off at mid-window, and
+  its answers up to the cut must not change; the run is marked if they do (a `shift(-1)`, a
+  centered window, or `.max()` over the whole day).
+- **Size.** Every round trip is kept, so a rule that trades thousands of stocks many times a
+  day is refused past six million trades: narrow the universe or shorten the period. About
+  0.04 seconds a session for 500 stocks.
+
+Not for minute rules yet: ranking, long and short together, sweeps, the universe's average.
+Template: `macd_cross`.
+
 ## The data
 
 Every field is a DataFrame (sessions × stocks) unless marked. Everything comes through the
