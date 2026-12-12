@@ -1,10 +1,10 @@
 name: daytime_anomaly
 kind: swing               # research script first; no runner yet
-status: testing           # 2026-12-12: plan 3 of "Intraday candidates, round 2"; see HYPOTHESIS.md
+status: closed            # 2026-12-12: the cheap look cleared 5 bp; no cell met the search bar on 2010-2016; test years not read; see REPORT.md
 engine: intraday
 universe: common stocks of $2B+, $10+, $20M+ a day, scored monthly from Sharadar SF1
 family: intraday_round2   # the round's 9 cells; about 6,400 intraday trials ran on these years before it
-prior_trials: 0           # 1 planned (the cheap look), 4 if it clears 5 bp; updated as they are read
+prior_trials: 4           # the cheap look and 3 cells, 2026-12-12
 cost_calibration: ibkr_pro_tiered
 owner: claude
 
@@ -12,8 +12,16 @@ record:
   title: Daytime anomaly basket
   idea: Profitability, low volatility, low issuance and low accruals, held 09:45 to 15:30
   horizon: one session
-  verdict: testing
-  result: "Pre-registered 2026-12-12; nothing read yet"
+  verdict: closed
+  result: "+14 bp a day long-short gross (t about 3.5); about -$1,900 a year net at 1x"
   summary: >-
     Each month, score large stocks on return on equity, volatility, share issuance and
     accruals; every session buy the top 3 and short the bottom 3 from 09:45 to 15:30.
+  weaknesses:
+    - A daily round trip costs about 11 bp a position against about 7 bp earned.
+    - The short side carries the gross edge; long only loses to fees.
+  evidence:
+    - {when: 2026-12-12, title: Cheap first look 2010 to 2016, kind: found, text: "Gross long-short +13.99 bp a day (se 4.05), above the 5 bp bar."}
+    - {when: 2026-12-12, title: Search 2010 to 2016, kind: failed, text: "t -1.95, -3.08 and -1.87 at 1x; -$1,873 a year for long-short."}
+  studies:
+    - {name: Daytime anomaly look and cells, when: 2026-12-12, trials: 4, result: "Gross edge real, search bar not met", verdict: failed}

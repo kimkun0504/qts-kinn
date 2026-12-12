@@ -81,7 +81,7 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/close_momentum` | claude | 2026-12-12 | closed: index funds from 15:30 to the close with the day's move; search bars not met, the one follow-up on 2013–2023 failed (−1.67 bp a trade at 2×) |
 | `strategies/eod_reversal` | claude | 2026-12-12 | closed: round 2 plan 1, buy the day's losers at 15:30, sell in the closing auction; +3 bp a trade gross against about 15 bp of cost, search bar not met |
 | `strategies/gap_reversal_open` | claude | 2026-12-12 | closed: round 2 plan 2, market-neutral gap reversal through the opening auction; +2 to +7 bp a position gross, gap-downs kept falling; search bar not met |
-| `strategies/daytime_anomaly` | claude | 2026-12-12 | testing: round 2 plan 3, anomaly basket held 09:45 to 15:30 |
+| `strategies/daytime_anomaly` | claude | 2026-12-12 | closed: round 2 plan 3, anomaly basket held 09:45 to 15:30; +14 bp a day gross long-short, about 11 bp a position of daily costs; search bar not met |
 | `strategies/<new>` | whoever claims it | | one owner per strategy |
 | `research/claude` | claude | | sandbox |
 | `research/gpt`, `research/external` | gpt | | sandbox; Astra's delivery lands in `external/` |
