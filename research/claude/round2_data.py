@@ -125,7 +125,7 @@ def collect() -> None:
                 to '{tmp}' (format parquet, compression zstd)"""
         )
         tmp.rename(target)
-        n = con.sql(f"select count(*) from '{target}'").fetchone()[0]
+        n = con.execute(f"select count(*) from '{target}'").fetchone()[0]
         print(f"{y}-{m:02d}: {len(files)} days, {n} rows, {time.time() - t0:.0f}s", flush=True)
 
 
