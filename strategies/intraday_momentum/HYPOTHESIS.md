@@ -216,3 +216,62 @@ the sample was drawn. Costs are reported in cents a share as well as basis point
 break-evens already measured: 2.3 cents for all trades with the VWAP exit, 3.5 cents for the
 gap-selected trades, 1.8 cents with the fixed stop. The main entry figure is the quote one
 second after the trigger, since an order cannot arrive at the same instant.
+
+## Addendum, 2026-12-12: the validation run, 2017-01-03 to 2023-11-08 (written before reading any of it)
+
+The owner asked for the one validation look at the gap-filtered breakout, using the plan in the
+note "Intraday strategies worth backtesting". Nothing from these years has been read for this
+family. The holdout stays sealed; only the owner can open it, once, for a frozen rule.
+
+**The rule, frozen.** Exactly the development code (`momentum_study.py`, A4) with the gap
+selector, plus the four changes the plan names, and nothing else:
+
+- Universe, in-play test and ranking as in development: first regular-session price over $5,
+  mean volume of the prior 14 sessions at least 1,000,000 shares, mean true range over $0.50, no
+  split in those sessions; first-5-minute volume at least its 14-session mean; the 20 highest
+  ratios each day. Direction from the first 5 minutes (close above open: long; below: short).
+- **Gap filter:** the first regular-session price against the prior close is 3% or more in the
+  breakout's direction. Ranked first, then filtered, as in development.
+- **Entry:** a stop at the 5-minute high (long) or low (short), live from 09:35, filled at the
+  level or the bar's open if that is worse.
+- **Exit:** the first one-minute close back across the session VWAP (from the entry bar on),
+  out at the next minute's open; otherwise the 15:59 close.
+- **Change 1, Rule 201 on the short side.** The short-sale restriction is in force if the prior
+  session's low was 10% or more under the close before it, or if any trade from 04:00 through
+  the trigger minute was 10% or more under the prior close. Then the short is a resting sell
+  limit at the opening-range low placed at the trigger, filled at that price only when a later
+  minute trades at least one cent above it, and otherwise not at all. That fill pays no entry
+  slippage (it is passive) and no exchange fee.
+- **Change 2, at most 4 open positions**, $4,000 each (shares rounded down), on a $20,000
+  account. Entries are taken in time order; at the same minute, higher relative volume first. A
+  position leaving at the open of a minute frees its place for entries in that minute.
+- **Change 3, full IBKR Tiered costs** from `costs/calibrations/ibkr_pro_tiered.yaml`:
+  commission $0.0035 a share ($0.35 minimum, 1% cap), clearing, pass-through and CAT fees, a
+  $0.003 a share remove-liquidity fee on every marketable order, SEC fee and FINRA TAF on every
+  sell (long exits and short entries). Intraday shorts pay no borrow fee; availability is not
+  modelled (not on disk).
+- **Change 4, measured slippage** from the 605 development trades with ticks, by price bucket
+  ($5–20 / $20–50 / $50–100 / over $100), in basis points of the price:
+  entry one second after the trigger 13.7 / 9.9 / 7.8 / 13.6; entry at the trigger 7.1 / 4.4 /
+  4.4 / 3.9; exit half-spread 8.5 / 4.6 / 4.0 / 5.2. At 2× every slippage figure is doubled
+  (fees are not).
+
+**The verdict is read from one line, set now:** entry one second after the trigger, 1×
+measured slippage, all fees, both sides, the 4-position cap. It passes only with all four of
+the plan's bars:
+
+1. Sharpe of daily profit (every session counted, zeros included, ×√252) at least 1.0;
+2. net profit positive in at least 5 of the 7 calendar years (2023 runs to 8 November);
+3. worst drawdown under $10,000;
+4. at least $2,000 a year.
+
+Reported beside it, not chosen among: the same at 2× slippage (a pass that fails there is
+**fragile**), entry at the trigger, long and short sides separately, how many shorts Rule 201
+touched and how many of those filled, and the year-by-year table. A pass goes to the owner with
+two steps before any holdout: the fill sample (about 400 validation trades, gap-filtered shorts
+over-sampled; 5 basis points a side or less goes ahead, 8 or more parks it, as set on
+2026-11-16), which needs the owner's tick download, and the owner's decision on the holdout. A
+failure parks the breakout for good; it is not re-cut on these years.
+
+**Trials.** One validation look of a frozen rule. The breakdowns above are counted as 8 more
+measurements: 178 in the family.
