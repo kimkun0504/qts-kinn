@@ -1,0 +1,9 @@
+name: close_momentum
+kind: swing               # research script first; no runner yet
+status: hypothesis        # plan written 2026-12-12 before any measurement; see HYPOTHESIS.md
+engine: intraday
+universe: the index funds SPY, QQQ (QQQQ 2004-12 to 2011-03) and IWM
+family: close_momentum
+prior_trials: 2           # the noise-area rule on SPY and QQQ (intraday_momentum, 2026-11-16), an intraday momentum rule on the same funds
+cost_calibration: ibkr_pro_tiered
+owner: claude
