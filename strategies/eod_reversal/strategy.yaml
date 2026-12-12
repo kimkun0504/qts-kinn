@@ -1,0 +1,19 @@
+name: eod_reversal
+kind: swing               # research script first; no runner yet
+status: testing           # 2026-12-12: plan 1 of "Intraday candidates, round 2"; see HYPOTHESIS.md
+engine: intraday
+universe: common stocks at $5+, $10M+ a day, no 8-K that day or the day before; three size bands
+family: intraday_round2   # the round's 9 cells; about 6,400 intraday trials ran on these years before it
+prior_trials: 0           # 6 planned (3 cells, 3 fill diagnostics); updated as they are read
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: End-of-day reversal
+  idea: Buy the day's 5 biggest losers at 15:30, sell in the closing auction
+  horizon: 30 minutes
+  verdict: testing
+  result: "Pre-registered 2026-12-12; nothing read yet"
+  summary: >-
+    At 15:30, buy the 5 stocks in a size band that are down most from the prior close to
+    15:00, $4,000 each, and sell them market-on-close. Three size bands, each its own rule.

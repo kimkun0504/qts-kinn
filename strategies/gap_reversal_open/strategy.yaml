@@ -1,0 +1,19 @@
+name: gap_reversal_open
+kind: swing               # research script first; no runner yet
+status: testing           # 2026-12-12: plan 2 of "Intraday candidates, round 2"; see HYPOTHESIS.md
+engine: intraday
+universe: common stocks of $2B+, $10+, $20M+ a day, no 8-K since the prior close, not down 10%
+family: intraday_round2   # the round's 9 cells; about 6,400 intraday trials ran on these years before it
+prior_trials: 0           # 10 planned (3 cells, 1 delay diagnostic, 6 legs); updated as they are read
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: Overnight gap reversal at the open
+  idea: Market-neutral basket against the overnight gap, entered in the opening auction
+  horizon: one session
+  verdict: testing
+  result: "Pre-registered 2026-12-12; nothing read yet"
+  summary: >-
+    At the open, buy the 3 large stocks that gapped down most relative to the rest and short
+    the 3 that gapped up most, $3,300 each, through the opening auction; out at 15:30 or the close.

@@ -1,0 +1,19 @@
+name: daytime_anomaly
+kind: swing               # research script first; no runner yet
+status: testing           # 2026-12-12: plan 3 of "Intraday candidates, round 2"; see HYPOTHESIS.md
+engine: intraday
+universe: common stocks of $2B+, $10+, $20M+ a day, scored monthly from Sharadar SF1
+family: intraday_round2   # the round's 9 cells; about 6,400 intraday trials ran on these years before it
+prior_trials: 0           # 1 planned (the cheap look), 4 if it clears 5 bp; updated as they are read
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: Daytime anomaly basket
+  idea: Profitability, low volatility, low issuance and low accruals, held 09:45 to 15:30
+  horizon: one session
+  verdict: testing
+  result: "Pre-registered 2026-12-12; nothing read yet"
+  summary: >-
+    Each month, score large stocks on return on equity, volatility, share issuance and
+    accruals; every session buy the top 3 and short the bottom 3 from 09:45 to 15:30.
