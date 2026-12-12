@@ -44,7 +44,7 @@ def folder():
 def collect() -> None:
     root = DataStore(load_settings()).bars_roots[0]
     names = [n for group in (*FUNDS.values(), *LEVERED.values()) for n in group]
-    fund = "case " + " ".join(f"when symbol in {g + ('',)} then '{f}'"
+    fund = "case " + " ".join(f"when m.symbol in {g + ('',)} then '{f}'"
                               for f, g in {**FUNDS, **LEVERED}.items()) + " end"  # fmt: skip
     con = duckdb.connect()
     con.execute("set threads=10")
