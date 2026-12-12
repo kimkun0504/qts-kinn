@@ -1,10 +1,10 @@
 name: gap_reversal_open
 kind: swing               # research script first; no runner yet
-status: testing           # 2026-12-12: plan 2 of "Intraday candidates, round 2"; see HYPOTHESIS.md
+status: closed            # 2026-12-12: no cell met the search bar on 2012-2017; test years not read; see REPORT.md
 engine: intraday
 universe: common stocks of $2B+, $10+, $20M+ a day, no 8-K since the prior close, not down 10%
 family: intraday_round2   # the round's 9 cells; about 6,400 intraday trials ran on these years before it
-prior_trials: 0           # 10 planned (3 cells, 1 delay diagnostic, 6 legs); updated as they are read
+prior_trials: 10          # 3 cells, 1 delay diagnostic, 6 legs read as parts, 2026-12-12
 cost_calibration: ibkr_pro_tiered
 owner: claude
 
@@ -12,8 +12,15 @@ record:
   title: Overnight gap reversal at the open
   idea: Market-neutral basket against the overnight gap, entered in the opening auction
   horizon: one session
-  verdict: testing
-  result: "Pre-registered 2026-12-12; nothing read yet"
+  verdict: closed
+  result: "+2 to +7 bp a position gross; best cell t -0.93 net at 1x, 2 of 6 years positive"
   summary: >-
     At the open, buy the 3 large stocks that gapped down most relative to the rest and short
     the 3 that gapped up most, $3,300 each, through the opening auction; out at 15:30 or the close.
+  weaknesses:
+    - Gap-downs kept falling (-11 bp a position gross); only gap-ups faded (+16 bp).
+    - The vendor's open equals the first trade, so the auction price could not be checked.
+  evidence:
+    - {when: 2026-12-12, title: Search 2012 to 2017, kind: failed, text: "t -2.40, -0.99 and -0.93 at 1x; gross +2.1, +2.7 and +6.7 bp a position."}
+  studies:
+    - {name: Gap reversal cells, legs and delay diagnostic, when: 2026-12-12, trials: 10, result: "Search bar not met", verdict: failed}
