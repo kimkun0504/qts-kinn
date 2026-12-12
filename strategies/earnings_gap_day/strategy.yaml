@@ -1,0 +1,9 @@
+name: earnings_gap_day
+kind: swing               # research script first; no runner yet
+status: hypothesis        # plan written 2026-12-12 before any measurement; see HYPOTHESIS.md
+engine: intraday
+universe: listed common stock, $300M to $2B, prior close >= $5, $1M a day, earnings 8-K accepted from 16:00 the day before to 09:25
+family: earnings_gap_day
+prior_trials: 1           # GPT's earnings gap follow-through (2026-11-17), close to the long cells here
+cost_calibration: ibkr_pro_tiered
+owner: claude

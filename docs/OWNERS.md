@@ -77,6 +77,7 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/asset_growth` | claude | 2026-11-23 | closed: slow asset growers, 4 cells, all lose after costs |
 | `strategies/premarket_fade` | claude | 2026-11-30 | closed: short at 09:28 a stock up 20% before the open (owner's idea); the dip exits lose all day and within ten minutes (81 trials), one hold-to-the-close cell is a lead |
 | `strategies/macd_minute` | claude | 2026-12-01 | closed: MACD crosses on one-minute bars (owner's idea), 6 cells, no edge before costs |
+| `strategies/earnings_gap_day` | claude | 2026-12-12 | the same-day leg of an earnings gap, short on Rule 201 limits and long on stops, to 15:30 (pick 2 of the owner's note) |
 | `strategies/<new>` | whoever claims it | | one owner per strategy |
 | `research/claude` | claude | | sandbox |
 | `research/gpt`, `research/external` | gpt | | sandbox; Astra's delivery lands in `external/` |
