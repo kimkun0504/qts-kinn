@@ -25,3 +25,22 @@ picture.
   t about 8.7): SPY +10.2, QQQ +8.1, IWM +14.6. One cent each way is 3.3 basis points at the
   prices of those years (QQQ's median was $43), and IBKR's fees on a $6,667 order add about
   one more each way.
+
+## The one follow-up: the 1% cell on 2013 to 2023 (addendum of 2026-12-12)
+
+**Verdict: failed on all four bars; the family is closed.** Read once, after an addendum
+written before it. The pooled 1% cell lost 1.67 basis points a trade at 2× (−0.53 at 1×), net
+Sharpe −0.34, positive in 2 of 11 years, and negative in both halves (2013–2017 −$189 a year,
+2018 on −$287 a year). Higher prices did lower the cost in basis points, as expected, but the
+gross effect itself largely went away after 2012: about +2 basis points a trade against +11.3
+before.
+
+| 2013-01-02 to 2023-11-08, at 2× | Trades | Net Sharpe | $ a year | Net bp a trade | Years positive |
+|---|---|---|---|---|---|
+| **Pooled 1% cell** | 2,377 | **−0.34** | −242 | **−1.67** | 2 of 11 |
+| SPY / QQQ / IWM 1% | 599 / 841 / 937 | −0.09 / −0.17 / −0.68 | | −0.53 / −0.96 / −3.03 | |
+| Pooled every day (diagnostic) | 8,111 | −1.21 | −1,055 | −2.14 | 2 of 11 |
+
+No fund and no period clears the bar at either slippage level. The best figure anywhere in
+the test years is QQQ's 1% cell from 2018 on at 1× (+1.13 basis points a trade), which is
+noise. 17 trials in the family. Not re-cut.

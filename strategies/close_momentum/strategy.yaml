@@ -1,9 +1,27 @@
 name: close_momentum
 kind: swing               # research script first; no runner yet
-status: hypothesis        # plan written 2026-12-12 before any measurement; see HYPOTHESIS.md
+status: closed            # 2026-12-12: search bars not met; the one follow-up (1% cell, 2013-2023) failed; see REPORT.md
 engine: intraday
 universe: the index funds SPY, QQQ (QQQQ 2004-12 to 2011-03) and IWM
 family: close_momentum
-prior_trials: 2           # the noise-area rule on SPY and QQQ (intraday_momentum, 2026-11-16), an intraday momentum rule on the same funds
+prior_trials: 17          # 2 prior (noise area on SPY and QQQ, 2026-11-16); 10 in the search and 5 in the follow-up (2026-12-12)
 cost_calibration: ibkr_pro_tiered
 owner: claude
+
+record:
+  title: Close momentum in index funds
+  idea: SPY, QQQ and IWM from 15:30 to the close in the direction of the day's move
+  horizon: 30 minutes
+  verdict: closed
+  result: "1% cell: +11 bp a trade gross before 2013, -1.7 bp net at 2x after; no bar met"
+  summary: >-
+    At 15:30, buy the fund if it is above the prior close, sell it short if below, and close
+    the position in the closing auction; the 1% cell trades only when the move is 1% or more.
+  weaknesses:
+    - The gross effect was real to 2012 (t about 8.7 on 1% days) and mostly gone after.
+  evidence:
+    - {when: 2026-12-12, title: Search 2003 to 2012, kind: failed, text: "Pooled every day Sharpe -1.57 at 2x; 1% cell 2.5 bp a trade at 2x against a bar of 8. Gross +11.3 bp on 1% days."}
+    - {when: 2026-12-12, title: One follow-up 2013 to 2023, kind: failed, text: "1% cell -1.67 bp a trade at 2x, -0.53 at 1x; 2 of 11 years positive."}
+  studies:
+    - {name: Close momentum cells, when: 2026-12-12, trials: 10, result: "Search bars not met", verdict: failed}
+    - {name: 1% cell on 2013 to 2023, when: 2026-12-12, trials: 5, result: "-1.67 bp a trade at 2x", verdict: failed}
