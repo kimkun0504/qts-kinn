@@ -170,6 +170,16 @@ def simulate(c: dict, m, o, h, lo, cl, v, pre_low: float | None) -> dict:
            "relative_volume": float(c["relative_volume"]), "gap": float(c["gap"]),
            "level": float(level), "triggered": False, "ssr": False, "passive": False,
            "filled": False}  # fmt: skip
+    for key in (
+        "trigger_minute",
+        "entry_minute",
+        "entry",
+        "exit_minute",
+        "exit",
+        "exit_kind",
+        "worst",
+    ):  # every row carries every field (pyarrow takes them from the first row)
+        out[key] = None
     n = len(m)
     broke = (m >= 575) & ((h > level) if d > 0 else (lo < level))
     hit = np.flatnonzero(broke)
