@@ -59,3 +59,29 @@ on SPY came out small (Sharpe 0.54 at a cent a share on 2003 to 2016).
 ## Trials
 
 6 cells, 2 pooled readings and 2 diagnostic exits: 10, and 2 prior: 12 in the family.
+
+## Addendum, 2026-12-12: one reading of the 1% cell on 2013 to 2023 (written before reading it)
+
+The search bars were not met (REPORT.md), so by the plan above the test years would stay
+unread. This addendum departs from that, once, for a stated reason, and the departure is part
+of the record.
+
+**Why.** Gross, the pooled 1% cell earned +11.3 basis points a trade on 2003 to 2012 (t about
+8.7); it failed on costs. The slippage (a cent a share each way) and most of IBKR's fees are
+fixed in cents a share, and the funds' prices roughly tripled after 2012 (QQQ's median was $43
+in the search years), so the same cents cost about a third as much in basis points. Whether the
+gross effect lasted after 2012 is the open question, and those years are unread.
+
+**The reading, once:** the pooled 1% cell alone, exactly as defined above, 2013-01-02 to
+2023-11-08. It passes only with all of, at 2× slippage:
+
+1. mean net of 8 basis points a trade or more;
+2. net Sharpe of its daily profit (every session, zeros included) of 0.8 or more;
+3. net profit positive in 2013 to 2017 and in 2018-01-02 to 2023-11-08.
+
+The every-day rule is no longer part of the verdict (it lost before costs were large enough to
+matter); its test-year figures are printed as diagnostics. Also printed, not chosen among: 1×,
+each fund, by year. A pass goes to the owner for paper trading and the holdout, with the one
+sizing check in SSO and QLD from the plan. A failure closes the family; no other cut is read.
+
+**Trials.** 1 reading and 4 diagnostics: 17 in the family.

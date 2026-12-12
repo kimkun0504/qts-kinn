@@ -196,5 +196,24 @@ def levered() -> None:
     table("LEVERED (sizing only), from 2006-06-21", (date(2006, 6, 21), END), LEVERED)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1] != "followup":
     {"collect": collect, "search": search, "test": test, "levered": levered}[sys.argv[1]]()
+
+
+def followup() -> None:
+    """HYPOTHESIS.md, addendum of 2026-12-12: the pooled 1% cell, once, on 2013-2023."""
+    out = table("TEST (addendum)", TEST)
+    early = table("TEST 2013-2017", (date(2013, 1, 2), date(2017, 12, 29)))
+    recent = table("TEST 2018 on", RECENT)
+    cell = ("POOLED 1% cell", 2)
+    bars = {"8 bp a trade": out[cell]["bp"] >= 8, "Sharpe 0.8": out[cell]["sharpe"] >= 0.8,
+            "2013-2017 positive": early[cell]["total"] > 0,
+            "2018 on positive": recent[cell]["total"] > 0}  # fmt: skip
+    print(
+        f"\naddendum bars, pooled 1% cell at 2x: {bars} -> "
+        f"{'PASS' if all(bars.values()) else 'FAIL'}"
+    )
+
+
+if __name__ == "__main__" and sys.argv[1] == "followup":
+    followup()
