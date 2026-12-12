@@ -1,23 +1,25 @@
 name: intraday_momentum
-status: event-study       # fills measured 2026-11-16: marginal (7.9 bp a side); profit is short-side and speed-dependent; owner to decide; see REPORT.md
+status: closed            # validation 2017 to 2023-11-08 failed (2026-12-12): Sharpe -0.96 at measured costs; see REPORT.md
 engine: intraday
 universe: A, listed common stock in play (price over $5, 1M shares a day); B and C, the ETFs QQQ and SPY
 cost_calibration: ibkr_pro_tiered
 owner: claude
 family: intraday_momentum
-prior_trials: 169    # measured offline in the development study and its cuts, 2026-11-16
+prior_trials: 178    # 169 in development (2026-11-16), 1 validation look and 8 breakdowns (2026-12-12)
 
 record:
   title: Intraday momentum
   idea: Intraday momentum and VWAP
   horizon: Intraday
-  verdict: parked
-  result: "Opening range breakout breaks even at 6 to 9 basis points a side; real fills cost 7.9"
+  verdict: closed
+  result: "Gap-filtered breakout failed validation, 2017 to 2023: -$4,440 a year, Sharpe -0.96"
   summary: Opening range breakouts in stocks in play, VWAP trend and moving-average rules on stocks and on QQQ and SPY.
   weaknesses:
     - Marginal once real fills were measured; the profit is on the short side and depends on speed.
   evidence:
     - {when: 2026-11-16, title: Development study, kind: found, text: "169 rules on 2003 to 2016: only the opening range breakout has a return before slippage."}
     - {when: 2026-11-16, title: Fills measured, kind: failed, text: "7.9 basis points a side, at the rule's break-even."}
+    - {when: 2026-12-12, title: Validation 2017 to 2023, kind: failed, text: "Gap filter, Rule 201, four positions, measured costs: Sharpe -0.96, 1 of 7 years positive. The short-side edge is gone before costs."}
   studies:
     - {name: Momentum and VWAP rules, when: 2026-11-16, trials: 169, result: "Breakout breaks even at 6 to 9 bp a side", verdict: failed}
+    - {name: Gap-filtered breakout validation, when: 2026-12-12, trials: 9, result: "Sharpe -0.96, -$4,440 a year at measured costs, 2017 to 2023", verdict: failed}

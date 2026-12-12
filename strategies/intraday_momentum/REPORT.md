@@ -193,3 +193,39 @@ What this says:
   down 10% on the day cannot be shorted at the bid. None of that is in these numbers.
 - The gap selector was found after the first look, among several cuts; with the costs sample
   at 126 trades for it, its figures are the least certain in the table.
+
+## Validation, 2017-01-03 to 2023-11-08 (addendum of 2026-12-12)
+
+**Verdict: failed, by every bar, on every line. The gap-filtered breakout is parked for good;
+the holdout was not touched and is not needed.** The rule as frozen (one second after the
+trigger, 1× measured slippage, IBKR fees, Rule 201, at most four positions) lost $4,440 a year
+at a Sharpe of −0.96, with one positive year in seven and a drawdown of $36,803. Code:
+`research/claude/orb_validation.py`. 7,900 gap-filtered candidates, 6,142 filled, 1,725
+sessions.
+
+| Line | Trades | Sharpe | $ a year | Years positive | Worst drawdown | $ a trade |
+|---|---|---|---|---|---|---|
+| **Primary: one second, 1×, both sides** | 5,795 | **−0.96** | **−4,440** | 1 of 7 | −36,803 | −5.24 |
+| One second, 2× | 5,795 | −1.99 | −9,246 | 0 of 7 | −67,162 | −10.92 |
+| At the trigger, 1× | 5,795 | −0.62 | −2,884 | 1 of 7 | −27,002 | −3.41 |
+| Long only, one second, 1× | 3,077 | −0.29 | −1,118 | 1 of 7 | −14,774 | −2.49 |
+| Short only, one second, 1× | 2,941 | −1.43 | −3,833 | 0 of 7 | −28,564 | −8.92 |
+| No position cap, one second, 1× | 6,142 | −1.11 | −5,264 | 1 of 7 | −41,256 | −5.87 |
+| Gross: no fees, no slippage | 5,795 | 0.53 | 2,470 | 5 of 7 | −8,992 | 2.92 |
+
+Primary by year: 2017 −$3,093; 2018 −$2,391; 2019 −$2,232; 2020 −$10,067; 2021 −$6,797;
+2022 −$9,161; 2023 (to 8 November) +$3,349.
+
+- **The short side, which carried development, is gone before costs.** Gross per trade:
+  longs +0.19%, shorts filled at once −0.01%, shorts under Rule 201 −0.10%. In development the
+  same selector earned about +0.36% across both sides.
+- **Rule 201 touched 1,642 of 3,113 shorts**; 1,520 filled as resting limits, on bounces, and
+  those lose more, as feared.
+- **The code is the development code.** With Rule 201 turned off, it reproduces all 1,386
+  gap-filtered development trades of 2015–2016 to the same entry minute and price; gross
+  +0.392% a trade against +0.387% (the difference is the 15:59 close against the official
+  close). The opening ranges rebuilt for December 2016 match the development files row for row.
+- The fill sample was not drawn: with the rule losing even at the trigger price, real fills can
+  only make it worse.
+
+178 measurements in the family. Not re-cut on these years.
