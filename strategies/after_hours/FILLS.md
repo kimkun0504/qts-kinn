@@ -56,3 +56,48 @@ at 2x (decision 0017).
   rising over those years, so older entries, if anything, overstate the cost.
 - A quote is not a fill: a $2,000 buy at the ask can still miss if the ask moves first. The
   paper ledger, and then small real orders, answer that.
+
+## Result (2026-12-14)
+
+The owner downloaded the ticks (800 of 800 files); `after_hours_fills.py measure` read them.
+200 entries and their exits, drawn from scratch run `20261214T150218Z_claude_after_hours_2e08c46d`.
+
+| | All 200 | Thin minute (52) | Not thin (148) | Bar | |
+|---|---|---|---|---|---|
+| Two-sided quote at the reading | 92.5% | 92.3% | 92.6% | 90%+ | met |
+| Entry cost, mean | **+0.76%** | +0.89% | +0.72% | +0.50% or less | **missed** |
+| Entry cost, median | **+0.20%** | +0.73% | 0.00% | 0% or less | **missed** |
+| Spread at the reading, median | 1.31% | 1.75% | 1.12% | | |
+| Ask good for $2,000 | 84% | 63% | 91% | | |
+| Opening cross next morning | **88.5%** | 80.8% | 91.2% | 90%+ | **missed** |
+| Cross against the midpoint, mean | +0.09% | −0.02% | +0.13% | allowance 0.08% | met |
+
+**Three of five missed, so the holdout is re-priced** as written above: the measured mean cost,
++0.76%, is taken off every one of its 522 trades (arithmetic on the recorded trades).
+
+| Holdout, re-priced | 1x | 2x |
+|---|---|---|
+| A trade, mean (median) | +1.23% (+1.10%) | **+1.15%** (+1.01%) |
+| Weekly t | 1.83 | 1.64 |
+| Twelve-month windows | +1.86%, +1.18%, +0.68% | |
+
++1.15% at 2x clears the +1.0% of decision 0017, so by the rule written here the long side goes
+to paper trading. Two things the owner should weigh against that:
+
+- The weekly t falls to 1.83, under the 2.5 the holdout bar asked for, and each holdout year is
+  smaller than the one before.
+- One exit in nine has no opening cross; those sell in the open market at a cost not yet charged.
+
+## Against holding SPY, 2005 to October 2023 (research years)
+
+`research/claude/after_hours_vs_spy.py` on scratch run `20261214T150617Z_claude_after_hours_1982c587`
+(config `history`, the same rule on every research year: 2,170 trades, +0.71% at 1x, t 5.09).
+With the measured +0.76% entry cost taken off every trade, **the long side made −0.05% a trade
+over those 19 years**: nothing. On an account of $20,000 (ten $2,000 trades, the most on any one
+evening) it lost $2,227 in total, against +$31,361 for the same $20,000 left in SPY (price only).
+It was up in 2008 (+2.5% against −38%), 2011 and 2018, but lost 14% to 19% a year in 2020 to 2022,
+including −1.66% a trade in the 2022 bear market and −3.56% in the Covid crash. Its trades move
+with the market overnight (correlation 0.19 with SPY's same night, beta 1.4): it is not a hedge.
+
+The holdout's three years (+1.23% a trade re-priced) are the best stretch of its record, not a
+typical one. The paper ledger is the test of which of the two the next years look like.

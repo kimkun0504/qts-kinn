@@ -6,6 +6,12 @@ and sold at the next open: +1.99% a trade after costs on 522 trades, weekly t 3.
 in all three holdout years. It was the one clean look, frozen in [HOLDOUT.md](HOLDOUT.md)
 before it was read. The rest of this report (the research, to 17 November) follows below.
 
+**Fill check (2026-12-14): re-priced.** The tick sample put the entry at +0.76% over the price
+the rule assumed, and one exit in nine had no opening cross. With that cost the holdout is
++1.23% a trade (+1.15% at 2x, weekly t 1.83): still over the +1.0% paper bar. On the research
+years 2005 to 2023 the same cost leaves −0.05% a trade, far behind holding SPY. See
+[FILLS.md](FILLS.md).
+
 ## The holdout (2026-12-14, run by the owner)
 
 Run `20261214T145624Z_human_after_hours_99bfb36e`, config `holdout`, 2023-11-09 to
