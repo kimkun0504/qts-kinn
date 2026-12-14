@@ -185,3 +185,68 @@ def test_minute_bars_read_a_session_file_without_warnings(tmp_path):
         bars = lr.minute_bars(path, ["AAA"], 900, 965)
     assert [b.minute for b in bars["AAA"]] == [940, 949] and "BBB" not in bars
     assert bars["AAA"][1] == ahp.MinuteBar(949, 2.0, 1.0, 1.5, 10.0)
+
+
+def test_a_config_the_shared_screens_would_override_is_refused():
+    lr.check_rule({"type": "closing_bids", "depth": 0.02, "floor": 0.3, "cap_min": 2e9,
+                   "min_auction": 50_000})  # fmt: skip
+    with pytest.raises(lr.RuleMismatch, match="min_auction"):
+        lr.check_rule({"type": "closing_bids", "min_auction": 10_000})
+    with pytest.raises(lr.RuleMismatch, match="move"):
+        lr.check_rule({"type": "premarket_fade", "move": 0.4})
+    lr.check_rule({"type": "after_hours_long", "rise_min": 0.03})  # reads its own values
+
+
+class _Store:
+    def __init__(self, after):
+        self.after = after
+
+    def sessions(self, start, end):
+        return [d for d in self.after if start <= d <= end]
+
+
+class _Settings:
+    def __init__(self, data_dir):
+        self.data_dir = data_dir
+
+
+def test_a_holdout_run_needs_the_session_after_it_and_filings_to_it(tmp_path):
+    end, nxt = date(2026, 11, 5), date(2026, 11, 6)
+    rule = {"type": "after_hours_long"}
+    with pytest.raises(lr.NotReached, match="session after"):
+        lr.check_reach(_Store([]), _Settings(tmp_path), rule, end)
+    with pytest.raises(lr.NotReached, match="cannot be read"):
+        lr.check_reach(_Store([nxt]), _Settings(tmp_path), rule, end)
+    manifest = tmp_path / lr.HOLDOUT_SEC_MANIFEST
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"last_filed": "2026-11-05"}))
+    with pytest.raises(lr.NotReached, match="must reach 2026-11-06"):
+        lr.check_reach(_Store([nxt]), _Settings(tmp_path), rule, end)
+    manifest.write_text(json.dumps({"last_filed": "2026-11-06"}))
+    assert lr.check_reach(_Store([nxt]), _Settings(tmp_path), rule, end) == nxt
+    # premarket fade reads no filings; a period before the seal reads the research's file
+    assert lr.check_reach(_Store([nxt]), _Settings(tmp_path / "x"), {"type": "premarket_fade"},
+                          end) == nxt  # fmt: skip
+    old = date(2022, 12, 30)
+    assert lr.check_reach(_Store([date(2023, 1, 3)]), _Settings(tmp_path / "x"), rule, old)
+
+
+def test_the_long_return_is_anchored_on_the_reading_base_as_the_research():
+    """The research and the frozen rule measure from ``base``, the close of the 16:00 bar,
+    which can differ from the official close (FILLS.md, "A note on the rule's base price").
+    Pinned here so a change to it is a deliberate one: a new rule, a new trial."""
+    day = date(2024, 3, 7)
+    row = panel_row(mcap=8e8, adv=5e6, open_next=22.0, prev_close_next=20.0)
+    bars = {"AAA": [bar(960, 20.6), bar(990, 21.8, 5000), bar(996, 22.0, 400)]}
+    rule = {"min_dollars": 50_000, "min_price": 1.0, "rise_min": 0.05, "rise_max": 0.15}
+    [t] = lr.after_hours_long_day(day, [row], {(7, day): 965}, bars, rule)
+    paid = 22.0 * 1.001
+    assert t["base"] == 20.6
+    assert t["gross"] == pytest.approx(22.0 / 20.0 * 20.6 / paid - 1)
+
+
+def test_lead_metrics_have_their_own_schema_and_the_target():
+    out = lr.summarize([], {"trades": 1, "mean": 0.0, "weekly_t": 0.0, "years_positive": 0},
+                       date(2024, 1, 1), date(2024, 12, 31))  # fmt: skip
+    assert out["schema"] == "lead-metrics-1" and out["target_2x"] == 0.01
+    assert out["verdict"] == "too thin" and "meets_0017_target" not in out

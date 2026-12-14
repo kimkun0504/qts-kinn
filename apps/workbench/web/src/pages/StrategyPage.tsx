@@ -16,6 +16,7 @@ import { day, dollars, int, money, num, pct, plainPct } from "../lib/format";
 import { byYear, timeline } from "../lib/series";
 import { useLoad } from "../lib/useLoad";
 import { RunDetail } from "./RunDetail";
+import { Skeleton } from "../components/ui/Skeleton";
 
 interface StrategyPageProps {
   name: string;
@@ -31,7 +32,7 @@ export function StrategyPage({ name, tab, runs, onTab, onBack }: StrategyPagePro
   const ledgerHeads = heads?.filter((h) => h.strategy === name) ?? [];
   const ledger = ledgerHeads[0] ?? null;
   if (error) return <EmptyState title="No such strategy">There is no strategy folder called {name} on this branch.</EmptyState>;
-  if (!data) return <p className="text-ink-2">Loading the strategy…</p>;
+  if (!data) return <Skeleton label="Loading the strategy…" />;
   const record = data.record;
   const mine = runs.filter((run) => run.strategy === name);
   const tabs = [
@@ -186,7 +187,7 @@ function PeriodStats({ period }: { period: Period }) {
         <Stat label="Trades" value={int(s.trades)} />
         <div className="min-w-0">
           <div className="text-[13px] text-ink-3">Against its bar</div>
-          <div className="pt-1.5">{s.verdict ? <LeadVerdictBadge verdict={s.verdict} fragile={s.fragile} /> : "—"}</div>
+          <div className="pt-1.5">{s.verdict ? <LeadVerdictBadge verdict={s.verdict} fragile={s.fragile} /> : "–"}</div>
         </div>
       </div>
     );
@@ -196,7 +197,7 @@ function PeriodStats({ period }: { period: Period }) {
       <Stat label="Net a trade" value={pct(s.net)} note={`${pct(s.net_2x)} at double cost`} />
       <Stat label="Profit" value={dollars(s.total)} note={period.equity ? `on ${dollars(period.equity)}` : undefined} />
       <Stat label="Sharpe" value={num(s.sharpe)} note={`${num(s.sharpe_2x)} at double cost`} />
-      <Stat label="Worst drawdown" value={s.drawdown == null ? "—" : dollars(Math.abs(s.drawdown))} note="marked daily" />
+      <Stat label="Worst drawdown" value={s.drawdown == null ? "–" : dollars(Math.abs(s.drawdown))} note="marked daily" />
       <Stat label="Winners" value={plainPct(s.win_rate)} note={`median ${pct(s.median, 1)}`} />
       <Stat label="Trades" value={int(s.trades)} note={s.signals != null ? `${int(s.signals)} signals` : undefined} />
     </div>
@@ -408,7 +409,7 @@ function Trades({ periods }: { periods: Period[] }) {
       {error ? (
         <EmptyState title="The trades could not be read">The run behind this period has no trades file, or the Workbench could not reach it. Reload to try again.</EmptyState>
       ) : !data ? (
-        <p className="m-0 text-ink-2">Loading the trades…</p>
+        <Skeleton label="Loading the trades…" stats={6} />
       ) : !data.rows.length ? (
         <EmptyState title="No trades">The run behind this period took no trades.</EmptyState>
       ) : (
@@ -441,7 +442,7 @@ function Trades({ periods }: { periods: Period[] }) {
                       {data.dollars !== false && <td className="border-b border-line-soft px-3 py-2 text-right">{num(t.exit_price)}</td>}
                       <td className={`border-b border-line-soft px-3 py-2 text-right ${tone}`}>{pct(r, 1)}</td>
                       {data.dollars !== false && <td className={`border-b border-line-soft px-3 py-2 text-right ${tone}`}>{money(t.net)}</td>}
-                      <td className="border-b border-line-soft px-3 py-2 text-ink-2">{EXITS[t.exit_reason] ?? t.exit_reason ?? "—"}</td>
+                      <td className="border-b border-line-soft px-3 py-2 text-ink-2">{EXITS[t.exit_reason] ?? t.exit_reason ?? "–"}</td>
                     </tr>
                   );
                 })}
@@ -476,7 +477,7 @@ function Ledgers({ heads }: { heads: LedgerHead[] }) {
 export function Paper({ name }: { name: string }) {
   const { data: paper, error } = useLoad(() => api.paper(name), name);
   if (error) return <EmptyState title="The ledger has not been run yet">Run tools/owner/paper_earnings_drift.py after the close; it writes the ledger this page reads.</EmptyState>;
-  if (!paper) return <p className="text-ink-2">Loading the ledger…</p>;
+  if (!paper) return <Skeleton label="Loading the ledger…" />;
   const f = paper.followed;
   return (
     <>
@@ -527,7 +528,7 @@ export function Paper({ name }: { name: string }) {
 function Documents({ name }: { name: string }) {
   const { data } = useLoad(() => api.documents(name), name);
   const [which, setWhich] = useState("report");
-  if (!data) return <p className="text-ink-2">Loading the report…</p>;
+  if (!data) return <Skeleton label="Loading the report…" stats={0} />;
   const choices = [
     ...(data.report ? [{ key: "report", label: "Report", text: data.report }] : []),
     ...(data.hypothesis ? [{ key: "hypothesis", label: "Plan and its dated changes", text: data.hypothesis }] : []),

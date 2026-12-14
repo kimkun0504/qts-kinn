@@ -114,3 +114,6 @@ def test_the_long_side_has_its_own_ledger_from_its_start(tmp_path, monkeypatch):
     assert s["signals"] == 2 and s["quoted"] == 1 and s["quote_checked"] == 2
     assert s["ask_cost"] == 0.0136 and s["cross"] == 0 and s["cross_checked"] == 1
     assert {e["day"]: e["signals"] for e in page["evening_rows"]}["2026-12-15"] == 2
+    # the evening before the long began is the short's alone
+    assert [e["day"] for e in page["evening_rows"]] == ["2026-12-15"] and page["evenings"] == 1
+    assert short["evenings"] == 2

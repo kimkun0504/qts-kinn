@@ -231,7 +231,7 @@ def test_tool_finds_a_signal_from_fetched_answers(monkeypatch):
         if "/minute/" in route:
             return {"results": bars}
         if "/range/1/day/" in route:
-            return {"results": [{"vw": 20.0, "v": 100_000, "o": 15.0}] * 20}
+            return {"results": [{"c": 20.0, "v": 100_000, "o": 15.0}] * 20}
         if "ABCDW" in route:
             return {"results": {"type": "WARRANT"}}
         return {"results": {"type": "CS", "market_cap": 8e8}}
@@ -572,7 +572,7 @@ def test_tool_records_a_long_signal_from_the_forward_start_only(monkeypatch, tmp
             if "/minute/" in route:
                 return {"results": bars}
             if "/range/1/day/" in route:
-                return {"results": [{"vw": 20.0, "v": 100_000, "o": 23.0}] * 20}
+                return {"results": [{"c": 20.0, "v": 100_000, "o": 23.0}] * 20}
             return {"results": {"type": "CS", "market_cap": 8e8}}
 
         monkeypatch.setattr(tool.tool, "massive", massive)
@@ -684,3 +684,35 @@ def test_early_closes_are_the_three_nyse_half_days():
     assert not early_close(d(2026, 7, 3))  # 4 July a Saturday: the 3rd is the holiday itself
     assert not early_close(d(2027, 12, 24))  # a Friday, the observed Christmas holiday
     assert not early_close(d(2026, 12, 23)) and not early_close(d(2026, 11, 26))
+
+
+def test_an_empty_quote_answer_is_asked_again_before_it_counts_as_no_quote(monkeypatch):
+    tool = load_tool()
+    day, nxt = date(2026, 12, 15), date(2026, 12, 16)
+
+    def massive(route, key, **query):
+        if route.startswith("/v3/quotes/"):
+            return {"results": []}
+        if route.startswith("/v3/trades/"):
+            return {"results": []}
+        return {"results": [{"o": 23.0, "t": ms(nxt, 570)}]}
+
+    monkeypatch.setattr(tool.tool, "massive", massive)
+    s = {"day": day.isoformat(), "symbol": "UPCO", "side": "long", "adv": 1e6,
+         "reading_minute": 1000, "entry_high": 22.0, "net": None}  # fmt: skip
+    now = datetime(2026, 12, 16, 9, 40, tzinfo=ahp.NEW_YORK)
+    for _ in range(tool.QUOTE_TRIES - 1):
+        tool.settle_long(s, "key", now)
+        assert not s.get("quote_checked") and s["net"] is not None  # settled; quote pending
+    tool.settle_long(s, "key", now)
+    assert s["quote_checked"] and s["ask"] is None
+
+
+def test_the_tool_refuses_an_evening_not_over_yet(monkeypatch, tmp_path):
+    monkeypatch.setenv("KINN_PAPER_DIR", str(tmp_path))
+    tool = load_tool()
+    monkeypatch.setattr(tool, "sec_agent", lambda: AGENT)
+    monkeypatch.setattr(tool.tool, "api_key", lambda: "key")
+    monkeypatch.setattr("sys.argv", ["x", "--day", "2099-01-05"])
+    with pytest.raises(SystemExit, match="not over"):
+        tool.main()

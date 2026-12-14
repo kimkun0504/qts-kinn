@@ -159,6 +159,18 @@ def is_signal(
     return True, "signal"
 
 
+# Screens a limit-on-close order could not have applied: they are known only after the 15:50
+# cut-off, so a live order at 98% of the 15:49 price fills whether or not they pass. Fills
+# screened out for these reasons are settled too, for the "every live fill" line.
+AFTER_CUTOFF = ("more than 30% under", "in the auction minutes", "outside the auction's prints",
+                "results due")  # fmt: skip
+
+
+def would_fill_live(why: str) -> bool:
+    """Whether a fill screened out for ``why`` is one a live order would still have filled."""
+    return any(reason in why for reason in AFTER_CUTOFF)
+
+
 def tier(adv: float) -> float:
     """The auction allowance a side, by normal dollar volume (as the research)."""
     return 0.0025 if adv < 1e6 else 0.0010 if adv < 1e7 else 0.0005 if adv < 1e8 else 0.0002
@@ -194,7 +206,9 @@ def record(state: dict, day: date, signals: list[dict], screened: list[dict]) ->
 
 
 def pending(state: dict) -> list[dict]:
-    return [s for s in state["signals"] if s.get("net") is None]
+    """Fills to settle: the rule's, and the screened ones a live order would have filled."""
+    live = [s for s in state["screened"] if would_fill_live(s.get("why", ""))]
+    return [s for s in state["signals"] + live if s.get("net") is None]
 
 
 def _mean(values: list[float]) -> float:
@@ -222,6 +236,21 @@ def report(state: dict) -> str:
         hedged = [s["hedged"] for s in done if s.get("hedged") is not None]
         if hedged:
             lines.append(f"With SPY sold against it: average {100 * _mean(hedged):+.2f}%.")
+    unchecked = [s for s in done if s.get("results_checked") is False]
+    if unchecked:
+        lines.append(
+            f"Results check not made (no SEC number, or the SEC had no record): "
+            f"{len(unchecked)} of {len(done)}; counted as clean."
+        )
+    live = done + [s for s in state["screened"]
+                   if would_fill_live(s.get("why", "")) and s.get("net") is not None]  # fmt: skip
+    if len(live) > len(done):
+        net = [s["net"] for s in live]
+        lines.append(
+            f"Every order a limit-on-close would have filled ({len(live)}, including the "
+            f"{len(live) - len(done)} screened out only after the cut-off): average "
+            f"{100 * _mean(net):+.2f}% after costs."
+        )
     scanned = [s for s in state["signals"] if s.get("at_1545") and s.get("prev_close")]
     if scanned:
         early = sum(s["at_1545"] / s["prev_close"] - 1 <= -0.01 for s in scanned)

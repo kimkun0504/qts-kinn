@@ -51,3 +51,19 @@ No parameter is changed during the forward test. Signals are never removed after
 
 The ledger reads sessions from 2026-12-14 on. It never reads 2023-11-09 to 2026-12-13 for
 this rule. Those dates are the sealed holdout, and the owner alone opens it.
+
+## Addition, 2026-12-14: corrections from the staff review
+
+Made the day the forward test began, before any session was settled.
+
+- **Every live fill.** A limit-on-close order at 98% of the 15:49 price, sent before the 15:50
+  cut-off, fills whether or not the screens known only later pass: results due after the cut-off,
+  the auction's size, the close inside the auction's prints, the 30% floor. Those fills are now
+  settled too and reported on their own line ("Every order a limit-on-close would have filled"),
+  beside the rule's. The bars are judged on the rule's line, as planned; the new line is what
+  the orders themselves would have earned.
+- **Results not checked.** A fill with no SEC number, or one the SEC has no record of, is settled
+  as clean but marked, and the report counts them. A failed request leaves that fill for the
+  next run instead of stopping the settlement of the rest.
+- **Early closes** are not read (the rule's auction is 16:00), and a session not yet finished is
+  refused with `--day`, so an unfinished day's bars are never cached.

@@ -37,6 +37,7 @@ from kinn import premarket_fade_paper as pfp
 from kinn.core.settings import HOLDOUT_START, Settings, load_settings
 from kinn.data.store import DataStore
 from kinn.registry import runs as registry
+from kinn.validation.targets import MIN_NET_PER_TRADE_2X
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NEW_YORK = ahp.NEW_YORK
@@ -44,6 +45,43 @@ WEEK_ZERO = date(2003, 12, 29)  # the research's week numbering
 OPEN, NOON, CLOSE = 570, 720, 960
 AFTER_FIRST, AFTER_LAST = 960, 1110  # results 8-Ks accepted 16:00 to 18:30
 HOLDOUT_SEC = Path("holdout") / "sec" / "8k_results.jsonl.gz"
+HOLDOUT_SEC_MANIFEST = HOLDOUT_SEC.with_name("8k_results.manifest.json")
+# A lead run's metrics: returns a trade against a frozen bar (``summarize``), not an account's
+# (``reporting.metrics``), so it has its own schema.
+LEAD_METRICS_SCHEMA = "lead-metrics-1"
+
+
+class RuleMismatch(Exception):
+    """A config sets a value the shared screens (the paper modules' ``is_signal``) read from
+    their own constants: the run would apply both, not the config's."""
+
+
+# Values the paper modules' screens hold as constants; a config must agree with each, so the
+# rule a run applies is the one its frozen config states.
+SHARED_SCREENS = {
+    "closing_bids": {"depth": cbp.DEPTH, "floor": cbp.FLOOR, "cap_min": cbp.CAP_MIN,
+                     "min_auction": cbp.MIN_AUCTION},
+    "premarket_fade": {"move": pfp.MOVE, "cap_min": pfp.CAP_MIN, "cap_max": pfp.CAP_MAX,
+                       "min_dollars": pfp.MIN_DOLLARS, "min_price": pfp.MIN_PRICE},
+}  # fmt: skip
+
+
+def check_rule(rule: dict) -> None:
+    """Refuse a config whose values the shared screens would override."""
+    shared = SHARED_SCREENS.get(rule.get("type"), {})
+    differ = [f"{k}: {rule[k]} (the screen uses {v})" for k, v in shared.items()
+              if k in rule and float(rule[k]) != float(v)]  # fmt: skip
+    if differ:
+        raise RuleMismatch(
+            "the config sets values the paper screens hold fixed, so they would not apply: "
+            + "; ".join(differ)
+        )
+
+
+class NotReached(Exception):
+    """The data does not reach far enough past the run's period to judge its last session."""
+
+
 PANEL_COLUMNS = (
     "date, permaticker, symbol, category, open, high, low, close, prev_close, adv20_prev as adv, "
     "marketcap_prev as mcap"
@@ -366,12 +404,13 @@ def verdict(m: dict, bar: dict) -> str:
 
 def summarize(trades: list[dict], bar: dict, start: date, end: date) -> dict:
     one, two = measure(trades, "net", start, end), measure(trades, "net_2x", start, end)
-    out = {"schema": registry.METRICS_SCHEMA, "trades": len(trades), "slippage_1x": one,
+    out = {"schema": LEAD_METRICS_SCHEMA, "trades": len(trades), "slippage_1x": one,
            "slippage_2x": two, "bar": bar, "verdict": verdict(one, bar)}  # fmt: skip
     if out["verdict"] == "pass" and two["mean_return"] <= 0:
         out["fragile"] = True
+    out["target_2x"] = MIN_NET_PER_TRADE_2X  # decision 0017's net a trade at 2× slippage
     if two["trades"]:
-        out["meets_0017_target"] = two["mean_return"] >= 0.01
+        out["meets_0017_target"] = two["mean_return"] >= MIN_NET_PER_TRADE_2X
     return out
 
 
@@ -381,6 +420,31 @@ def load_config(name: str, config: str) -> tuple[dict, dict]:
     meta = yaml.safe_load((folder / "strategy.yaml").read_text())
     cfg = yaml.safe_load((folder / "configs" / f"{config}.yaml").read_text()) or {}
     return meta, cfg
+
+
+def check_reach(store: DataStore, settings: Settings, rule: dict, end: date) -> date:
+    """The session after ``end``, which every rule needs (the next open) and which the SEC's
+    results filings must reach (a filing up to that open makes a closing bid "due"; one on the
+    evening of ``end`` is an after-hours signal). Raises NotReached rather than let the last
+    days' signals be dropped, or treated as clean, without a word."""
+    after = store.sessions(end + timedelta(days=1), end + timedelta(days=10))
+    if not after:
+        raise NotReached(f"the bars end by {end}; the session after it is needed for its next open")
+    following = after[0]
+    if rule["type"] in ("closing_bids", "after_hours_long") and end >= HOLDOUT_START:
+        path = settings.data_dir / HOLDOUT_SEC_MANIFEST
+        try:
+            last = date.fromisoformat(str(json.loads(path.read_text())["last_filed"])[:10])
+        except (OSError, ValueError, KeyError) as error:
+            raise NotReached(
+                f"{path} cannot be read ({error}); download the filings first"
+            ) from None
+        if last < following:
+            raise NotReached(
+                f"the SEC filings on disk end {last}; they must reach {following}, the session "
+                f"after the period. Run tools/owner/download_edgar_times_holdout.py again"
+            )
+    return following
 
 
 def find_trades(store: DataStore, settings: Settings, rule: dict, start: date, end: date,
@@ -457,6 +521,8 @@ def run(
     start = date.fromisoformat(str(cfg["period"]["start"]))
     end = date.fromisoformat(str(cfg["period"]["end"]))
     sessions = store.sessions(start, end)  # raises if the period reaches the holdout
+    check_rule(cfg["rule"])
+    check_reach(store, settings, cfg["rule"], end)
     agent = agent or os.environ.get("KINN_AGENT", "human")
     short = registry.config_hash(
         {"config": cfg, "commit": git["commit"], "build": store.build_id, "kind": "lead"}
@@ -473,7 +539,7 @@ def run(
         "period": {"start": start.isoformat(), "end": end.isoformat()},
         "sessions": len(sessions), "holdout": end >= HOLDOUT_START,
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"), "finished_at": None,
-        "status": "running", "schemas": {"metrics": registry.METRICS_SCHEMA},
+        "status": "running", "schemas": {"metrics": LEAD_METRICS_SCHEMA},
     }  # fmt: skip
     if unseal:
         manifest["unsealed"] = True

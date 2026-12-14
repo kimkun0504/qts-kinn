@@ -14,7 +14,9 @@ session asked (by default the latest finished one) it:
 4. on every run, settles fills whose next session has opened: checks the SEC for a results
    8-K from noon on the session to the next open (the rule excludes those; such a fill is
    moved to the screened list with that reason), then the close and next open from the
-   adjusted daily bars, with SPY over the same night.
+   adjusted daily bars, with SPY over the same night. Fills screened out only by what is
+   known after the 15:50 cut-off (results due, the auction's size or prints, the 30% floor)
+   are settled too: a live limit-on-close order fills them, and the report shows that line.
 
     export SEC_USER_AGENT="Your Name you@example.com"     # the SEC asks who is calling
     uv run python tools/owner/paper_closing_bids.py                     # the latest session
@@ -107,7 +109,9 @@ class Caps:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.rows))
+        tmp = self.path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(self.rows))
+        os.replace(tmp, self.path)
 
 
 def minute_bars(symbol: str, day: date, key: str) -> list[ahp.MinuteBar]:
@@ -170,24 +174,39 @@ def close_and_next_open(symbol: str, day: date, key: str) -> tuple[date, float, 
     return bars[1][0], bars[0][2], bars[1][1]
 
 
+def results_check(s: dict, day: date, next_day: date, agent: str) -> bool | None:
+    """Whether results were due for the fill; None when it cannot be checked (no SEC number,
+    or the SEC has no record of it). A failed request raises, and the fill waits a run."""
+    if not s.get("cik"):
+        return None
+    url = f"https://data.sec.gov/submissions/CIK{int(s['cik']):010d}.json"
+    found = tool.get_json(url, "data.sec.gov", {"User-Agent": agent})
+    time.sleep(0.15)  # the SEC allows ten requests a second
+    if not found:
+        return None
+    return cbp.results_due(found, day, next_day)
+
+
 def settle_all(state: dict, key: str, agent: str) -> None:
+    """Settle every fill whose next session has opened, the screened ones a live order would
+    have filled included. Each fill is its own step: one that cannot be read waits a run."""
     for s in cbp.pending(state):
         day = date.fromisoformat(s["day"])
-        found = close_and_next_open(s["symbol"], day, key)
-        if not found:
+        try:
+            found = close_and_next_open(s["symbol"], day, key)
+            if not found:
+                continue
+            next_day, close, opened = found
+            due = s.get("why") == "results due" or results_check(s, day, next_day, agent)
+            spy = close_and_next_open("SPY", day, key)
+        except tool.FetchError as error:
+            print(f"  {s['symbol']} {s['day']}: not settled yet ({error})", flush=True)
             continue
-        next_day, close, opened = found
-        due = False
-        if s.get("cik"):
-            url = f"https://data.sec.gov/submissions/CIK{int(s['cik']):010d}.json"
-            due = cbp.results_due(tool.get_json(url, "data.sec.gov", {"User-Agent": agent}),
-                                  day, next_day)  # fmt: skip
-            time.sleep(0.15)  # the SEC allows ten requests a second
-        if due:
+        s["results_checked"] = due is not None
+        if due and s in state["signals"]:
             state["signals"].remove(s)
-            state["screened"].append({**s, "why": "results due"})
-            continue
-        spy = close_and_next_open("SPY", day, key)
+            s["why"] = "results due"
+            state["screened"].append(s)
         s["next_day"], s["next_open"] = next_day.isoformat(), opened
         cbp.settle(s, close, opened, (spy[1], spy[2]) if spy and spy[0] == next_day else None)
 

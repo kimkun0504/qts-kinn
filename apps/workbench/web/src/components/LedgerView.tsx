@@ -12,6 +12,7 @@ import { type Column, DataTable } from "./ui/DataTable";
 import { EmptyState } from "./ui/EmptyState";
 import { Segmented } from "./ui/Segmented";
 import { StatStrip, type StatItem } from "./ui/StatStrip";
+import { Skeleton } from "./ui/Skeleton";
 
 type Show = "all" | "open" | "closed" | "aside";
 
@@ -135,7 +136,7 @@ export function LedgerView({ name }: { name: string }) {
   const [show, setShow] = useState<Show>("all");
   const [sort, onSort] = useSort({ key: "day", dir: "desc" });
   if (error) return <EmptyState title="This ledger could not be read">Restart the Workbench server after updating, then reload.</EmptyState>;
-  if (!page) return <p className="text-ink-2">Loading the ledger…</p>;
+  if (!page) return <Skeleton label="Loading the ledger…" />;
   const s = page.summary;
   const late = behind(page.last_evening);
   const items: StatItem[] = [
@@ -149,7 +150,7 @@ export function LedgerView({ name }: { name: string }) {
         ? {
             label: "Ask over the rule's price",
             value: pct(s.ask_cost ?? null),
-            note: s.cross_checked ? `${s.cross} of ${s.cross_checked} opened with a cross` : `quoted ${s.quoted ?? 0} of ${s.quote_checked ?? 0}`,
+            note: [`quoted ${s.quoted ?? 0} of ${s.quote_checked ?? 0}`, s.cross_checked ? `${s.cross} of ${s.cross_checked} opened with a cross` : ""].filter(Boolean).join("; "),
           }
         : { label: "Borrow recorded", value: `${s.borrow_recorded} of ${s.signals}`, note: "from IBKR" },
   ];
@@ -225,7 +226,7 @@ export function LedgerView({ name }: { name: string }) {
         </div>
         {evening(page) && page.side === "long" && (
           <Note>
-            The rule buys at the next minute's high. The ask at the reading is what an order sent then would have paid; the fill check (FILLS.md) found it +0.76% over the rule's price on average. Without an opening cross, the sale at the open is in the continuous market.
+            The rule buys at the next minute's high. The ask at the reading is what an order sent then would have paid{page.measured_cost != null ? <>; the fill check (FILLS.md) found it {pct(page.measured_cost)} over the rule's price on average.</> : "."} Without an opening cross, the sale at the open is in the continuous market.
           </Note>
         )}
         {evening(page) && page.side === "short" && <Note>Record what IBKR showed for each signal with --borrow SYMBOL="yes, 0.3%" on the ledger's command. A thin minute traded under $5,000, so its low is a doubtful fill.</Note>}

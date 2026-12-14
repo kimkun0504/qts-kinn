@@ -60,3 +60,18 @@ ledger now also records what the tick check measured:
 At the reading the ledger reports both means. The bars are judged on the rule as written; the
 owner decides with the figure at the ask beside it, since that is the price an order would
 have paid.
+
+## Addition, 2026-12-14: corrections from the staff review
+
+Made the day the forward test began, before any evening of the long side was read.
+
+- **Normal dollar volume** is now the median close × volume of the 20 sessions before the
+  evening, the research's `adv20_prev` and the other ledgers' figure. The tool had used the mean
+  of the volume-weighted price × volume, which moved the $250,000 screen and the cost tier.
+- **Early closes** (the day before Independence Day, the day after Thanksgiving, Christmas Eve)
+  are not read: the rule takes 16:00 as the close, so on a 13:00 close it would read after-hours
+  trades as the session's. The tool prints the evening as skipped. 2026-12-24 is one.
+- **An empty quotes answer** is asked again on the next two runs before the ledger records that
+  there was no quote, so a vendor's delay is not kept as "no quote".
+- **An evening not yet over** (before 20:00 New York time) is refused with `--day`, as it already
+  was by default.

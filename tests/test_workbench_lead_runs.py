@@ -43,7 +43,7 @@ def world(tmp_path):
     }  # fmt: skip
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
     metrics = {
-        "schema": "metrics-1", "trades": 4, "slippage_1x": _side(0.02),
+        "schema": "lead-metrics-1", "trades": 4, "slippage_1x": _side(0.02),
         "slippage_2x": _side(0.019), "verdict": "pass", "meets_0017_target": True,
         "bar": {"trades": 2, "mean": 0.005, "weekly_t": 2.5, "years_positive": 1},
     }  # fmt: skip

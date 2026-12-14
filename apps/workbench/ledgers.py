@@ -38,8 +38,11 @@ class Ledger:
     # and how the page lays it out: "evening" (read after results) or "daily".
     keep: Callable[[dict], bool] = lambda s: True
     layout: str = "daily"
-    # Whether the ledger has begun (the long side shares the short's file from its start date).
-    begun: Callable[[dict], bool] = lambda state: True
+    # What the research measured for the alternative's cost (the long's ask over its price).
+    measured_cost: float | None = None
+    # The first evening that is this ledger's (the long side shares the short's file from its
+    # start date): earlier ones are neither counted nor listed, and before it there is no page.
+    since: str | None = None
 
 
 def _after_hours_row(s: dict) -> dict:
@@ -178,10 +181,8 @@ LEDGERS = {
         evenings=_after_hours_evenings,
         keep=ahp.is_long,
         layout="evening",
-        begun=lambda state: any(
-            (e if isinstance(e, str) else e["day"]) >= ahp.LONG_START.isoformat()
-            for e in state.get("evenings", [])
-        ),
+        since=ahp.LONG_START.isoformat(),
+        measured_cost=ahp.FILL_COST,
     ),
 }
 
@@ -243,13 +244,30 @@ def _signals(ledger: Ledger, state: dict) -> list[dict]:
     return [s for s in state.get("signals", []) if ledger.keep(s)]
 
 
+def _own_state(ledger: Ledger, state: dict) -> dict:
+    """The state as this ledger sees it: its own signals, and the evenings from its start."""
+    evenings = [
+        e
+        for e in state.get("evenings", [])
+        if not ledger.since or (e if isinstance(e, str) else e["day"]) >= ledger.since
+    ]
+    return {**state, "signals": _signals(ledger, state), "evenings": evenings}  # fmt: skip
+
+
+def _begun(ledger: Ledger, state: dict) -> bool:
+    """A ledger with a start date shows once it has an evening from that date on."""
+    return ledger.since is None or bool(_own_state(ledger, state)["evenings"])
+
+
 def head(ledger: Ledger, state: dict, path: Path) -> dict:
     rows = [ledger.row(s) for s in _signals(ledger, state)]
-    evenings = [e if isinstance(e, str) else e["day"] for e in state.get("evenings", [])]
+    evenings = [
+        e if isinstance(e, str) else e["day"] for e in _own_state(ledger, state).get("evenings", [])
+    ]
     return {
         "schema": "paper-ledger-1", "name": ledger.name, "title": ledger.title,
         "strategy": ledger.strategy, "side": ledger.side, "layout": ledger.layout,
-        "rule": ledger.rule,
+        "rule": ledger.rule, "measured_cost": ledger.measured_cost,
         "alternative": ledger.alternative, "benchmark": ledger.benchmark, "stake": STAKE,
         "command": ledger.command, "schedule": ledger.schedule,
         "updated": _updated(path), "evenings": len(evenings),
@@ -261,7 +279,7 @@ def ledgers(runs_dir: Path) -> list[dict]:
     out = []
     for ledger in LEDGERS.values():
         found = _state(ledger, runs_dir)
-        if found and ledger.begun(found[0]):
+        if found and _begun(ledger, found[0]):
             out.append(head(ledger, *found))
     return out
 
@@ -269,11 +287,11 @@ def ledgers(runs_dir: Path) -> list[dict]:
 def ledger(runs_dir: Path, name: str) -> dict | None:
     spec = LEDGERS.get(name)
     found = _state(spec, runs_dir) if spec else None
-    if not found:
+    if not found or not _begun(spec, found[0]):
         return None
     state, path = found
     own = _signals(spec, state)
     rows = sorted((spec.row(s) for s in own),
                   key=lambda r: (r["day"], r["symbol"]), reverse=True)  # fmt: skip
     return {**head(spec, state, path), "rows": rows, "curve": curve(rows),
-            "evening_rows": list(reversed(spec.evenings({**state, "signals": own})))}  # fmt: skip
+            "evening_rows": list(reversed(spec.evenings(_own_state(spec, state))))}  # fmt: skip

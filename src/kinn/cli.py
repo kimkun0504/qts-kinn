@@ -160,8 +160,14 @@ def _lead(args: argparse.Namespace) -> int:
             args.strategy, args.config, settings=settings, scratch=args.scratch,
             unseal=args.unseal,
         )  # fmt: skip
-    except (registry.DirtyTreeError, HoldoutError, FileNotFoundError) as error:
-        raise SystemExit(f"refused: {error}") from error
+    except (
+        registry.DirtyTreeError,
+        HoldoutError,
+        FileNotFoundError,
+        lead_run.NotReached,
+        lead_run.RuleMismatch,
+    ) as error:
+        raise SystemExit(f"refused: {error}. Nothing was run.") from error
     print(f"run {run_dir.name}: complete")
     print(lead_run.headline(run_dir))
     return 0

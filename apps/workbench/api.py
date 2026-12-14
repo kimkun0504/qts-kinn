@@ -18,7 +18,11 @@ from kinn.lab import store as lab_store
 from kinn.registry import runs as registry
 from kinn.validation import stats, targets
 
-KNOWN_SCHEMAS = {"manifest": {"manifest-1"}, "metrics": {"metrics-1"}, "study": {"study-1"}}
+KNOWN_SCHEMAS = {
+    "manifest": {"manifest-1"},
+    "metrics": {"metrics-1", "lead-metrics-1", "book-metrics-1"},
+    "study": {"study-1"},
+}
 MAX_POINTS = 700
 OUT_OF_SAMPLE = ("validation", "holdout")  # the periods a run is judged against the targets on
 
@@ -191,6 +195,8 @@ def run_detail(runs_dir: Path, run_id: str) -> dict | None:
         return out
     out["metrics"] = _load(run_dir / "metrics.json")
     out["phase"] = _phase(manifest)
+    if manifest.get("kind") == "lead":
+        out["target_2x"] = targets.MIN_NET_PER_TRADE_2X  # runs before it was written carry none
     if (
         manifest.get("kind", "backtest") == "backtest"
         and out["metrics"]

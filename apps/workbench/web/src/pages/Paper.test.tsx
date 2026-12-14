@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Board, LedgerPage } from "../lib/api";
+import { LedgerView } from "../components/LedgerView";
 import { PaperPage } from "./PaperPage";
 
 afterEach(cleanup);
@@ -43,6 +44,7 @@ const longPage: LedgerPage = {
   layout: "evening",
   rule: "Bought after a 5% to 15% rise after hours.",
   alternative: "Bought at the ask",
+  measured_cost: 0.0076,
   summary: { ...page.summary, signals: 2, closed: 1, open: 1, quoted: 1, quote_checked: 2, ask_cost: 0.0136, cross: 0, cross_checked: 1 },
   rows: [
     { day: "2026-12-16", symbol: "NOQ", market_cap: 6e8, entry_day: "2026-12-16", entry: 15.0, exit_day: null, exit: null, gross: null, net: null, alternative: null, benchmark: null, status: "open", set_aside: false, move: 0.07, accepted: "16:10", thin: true, ask: null, ask_cost: null, quoted: false, cross: null },
@@ -63,6 +65,11 @@ beforeEach(() => {
 });
 
 describe("the paper page", () => {
+  it("shows the shape of the ledger, not a blank, while it loads", () => {
+    render(<LedgerView name="after_hours" />);
+    expect(screen.getByRole("status").textContent).toContain("Loading the ledger");
+  });
+
   it("shows an event ledger with its numbers, evenings and signals", async () => {
     render(<PaperPage board={board} name="after_hours" onOpen={() => {}} />);
     await waitFor(() => expect(screen.getByText("Sold short after a 15% fall after hours.")).toBeTruthy());
@@ -91,7 +98,8 @@ describe("the paper page", () => {
     expect(screen.getByText("$22.30 (+1.4%)")).toBeTruthy();
     expect(screen.getByText("no quote")).toBeTruthy();
     expect(screen.getByText("Ask over the rule's price")).toBeTruthy();
-    expect(screen.getByText("0 of 1 opened with a cross")).toBeTruthy();
+    expect(screen.getByText("quoted 1 of 2; 0 of 1 opened with a cross")).toBeTruthy();
+    expect(screen.getByText(/found it \+0\.76% over the rule's price/)).toBeTruthy();
     expect(screen.queryByText(/--borrow/)).toBeNull();
   });
 });

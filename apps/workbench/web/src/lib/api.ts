@@ -263,6 +263,8 @@ export interface RunDetail {
   targets?: Targets | null;
   equity?: { date: string[]; cum_net: number[]; cum_net_2x: number[] };
   histogram?: { counts: number[]; edges: number[] };
+  /** A lead run: decision 0017's net a trade at 2× slippage, as the server holds it. */
+  target_2x?: number;
 }
 
 export interface CompareStats {
@@ -541,6 +543,8 @@ export interface LedgerHead {
   /** "evening": read after results (the after-hours ledgers); "daily": read each session. */
   layout?: "evening" | "daily";
   rule: string;
+  /** What the research measured for the alternative's cost, when it did (the long's ask). */
+  measured_cost?: number | null;
   alternative: string;
   benchmark: string | null;
   stake: number;

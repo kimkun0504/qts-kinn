@@ -13,12 +13,13 @@ import { useRun } from "../lib/useRun";
 import { concentration } from "../lib/years";
 import { BookView } from "./BookView";
 import { FillCheckView } from "./FillCheckView";
+import { Skeleton } from "../components/ui/Skeleton";
 
 export function RunDetail({ runId }: { runId: string | null }) {
   const { detail, error } = useRun(runId);
   if (!runId) return <EmptyState title="Pick a run">Choose a row in the runs table to see its results.</EmptyState>;
   if (error) return <EmptyState title="Could not read the run">{error}</EmptyState>;
-  if (!detail) return <p className="text-ink-2">Loading the run…</p>;
+  if (!detail) return <Skeleton label="Loading the run…" stats={6} />;
   const { manifest } = detail;
   return (
     <>
@@ -81,19 +82,20 @@ function LeadView({ detail, metrics: m }: { detail: Detail; metrics: LeadMetrics
   const bar = m.bar ?? {};
   const windows = a.years ?? [];
   const checks = [
-    { key: "trades", label: "Trades", need: bar.trades != null ? `${int(bar.trades)} or more` : "—", value: int(a.trades), met: bar.trades == null ? null : a.trades >= bar.trades },
-    { key: "mean", label: "A trade after costs", need: bar.mean != null ? `${pct(bar.mean)} or more` : "—", value: pct(a.mean_return), met: bar.mean == null || a.mean_return == null ? null : a.mean_return >= bar.mean },
-    { key: "t", label: "Weekly t", need: bar.weekly_t != null ? `${num(bar.weekly_t)} or more` : "—", value: num(a.weekly_t), met: bar.weekly_t == null || a.weekly_t == null ? null : a.weekly_t >= bar.weekly_t },
+    { key: "trades", label: "Trades", need: bar.trades != null ? `${int(bar.trades)} or more` : "–", value: int(a.trades), met: bar.trades == null ? null : a.trades >= bar.trades },
+    { key: "mean", label: "A trade after costs", need: bar.mean != null ? `${pct(bar.mean)} or more` : "–", value: pct(a.mean_return), met: bar.mean == null || a.mean_return == null ? null : a.mean_return >= bar.mean },
+    { key: "t", label: "Weekly t", need: bar.weekly_t != null ? `${num(bar.weekly_t)} or more` : "–", value: num(a.weekly_t), met: bar.weekly_t == null || a.weekly_t == null ? null : a.weekly_t >= bar.weekly_t },
     {
       key: "years",
       label: "Twelve-month windows positive",
-      need: bar.years_positive != null ? `${bar.years_positive} of ${windows.length}` : "—",
+      need: bar.years_positive != null ? `${bar.years_positive} of ${windows.length}` : "–",
       value: `${a.years_positive ?? 0} of ${windows.length}`,
       met: bar.years_positive == null ? null : (a.years_positive ?? 0) >= bar.years_positive,
     },
   ];
-  const verdict = m.verdict === "pass" ? (m.fragile ? "Passed, fragile" : "Passed") : m.verdict === "fail" ? "Failed" : m.verdict === "too thin" ? "Too few trades" : "—";
-  const target = m.meets_0017_target == null ? "nothing to measure at 2×" : m.meets_0017_target ? "and clears +1.0% at 2×" : "under +1.0% at 2×";
+  const verdict = m.verdict === "pass" ? (m.fragile ? "Passed, fragile" : "Passed") : m.verdict === "fail" ? "Failed" : m.verdict === "too thin" ? "Too few trades" : "–";
+  const goal = detail.target_2x != null ? pct(detail.target_2x, 1) : "the paper-trading target";
+  const target = m.meets_0017_target == null ? "nothing to measure at 2×" : m.meets_0017_target ? `and clears ${goal} at 2×` : `under ${goal} at 2×`;
   return (
     <>
       <StatStrip
@@ -119,7 +121,7 @@ function LeadView({ detail, metrics: m }: { detail: Detail; metrics: LeadMetrics
                 key: "met",
                 header: "Result",
                 align: "left",
-                render: (r) => <Badge tone={r.met == null ? "muted" : r.met ? "ok" : "bad"}>{r.met == null ? "—" : r.met ? "Met" : "Missed"}</Badge>,
+                render: (r) => <Badge tone={r.met == null ? "muted" : r.met ? "ok" : "bad"}>{r.met == null ? "–" : r.met ? "Met" : "Missed"}</Badge>,
               },
             ]}
           />

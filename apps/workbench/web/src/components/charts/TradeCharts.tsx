@@ -5,6 +5,11 @@ import { pct, plainPct } from "../../lib/format";
 const WIDE = { step: 0.1, low: -0.4, high: 1.0, floor: -0.6, ceiling: 1.5, ticks: [-0.5, 0, 0.5, 1, 1.5] };
 const NARROW = { step: 0.02, low: -0.2, high: 0.3, floor: -0.3, ceiling: 0.35, ticks: [-0.2, -0.1, 0, 0.1, 0.2, 0.3] };
 
+/** How many values a frame draws pinned to its edge, because they lie beyond it. */
+export function beyondFrame(values: number[], frame: { floor: number; ceiling: number }): number {
+  return values.filter((v) => v < frame.floor || v > frame.ceiling).length;
+}
+
 export function frameFor(returns: number[]) {
   if (!returns.length) return WIDE;
   const inside = returns.filter((r) => r >= NARROW.low && r <= NARROW.high).length;
@@ -54,7 +59,9 @@ export interface Dot {
  *  frame are drawn on its edge. Hover a dot for the stock and the figure. */
 export function TradeDots({ dots }: { dots: Dot[] }) {
   if (dots.length < 2) return null;
-  const { floor: FLOOR, ceiling: CEILING, ticks: TICKS } = frameFor(dots.map((d) => d.value));
+  const frame = frameFor(dots.map((d) => d.value));
+  const { floor: FLOOR, ceiling: CEILING, ticks: TICKS } = frame;
+  const pinned = beyondFrame(dots.map((d) => d.value), frame);
   const times = dots.map((d) => Date.parse(d.day));
   const first = Math.min(...times);
   const last = Math.max(...times);
@@ -89,6 +96,11 @@ export function TradeDots({ dots }: { dots: Dot[] }) {
           </span>
         ))}
       </div>
+      {pinned > 0 && (
+        <p className="m-0 pt-1 text-xs text-ink-3">
+          {pinned === 1 ? "1 trade lies" : `${pinned} trades lie`} beyond {pct(FLOOR, 0)} to {pct(CEILING, 0)}, drawn on the edge; hover a dot for its return.
+        </p>
+      )}
     </div>
   );
 }

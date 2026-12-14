@@ -45,6 +45,8 @@ def _declared(strategies_dir: Path) -> dict[str, dict]:
             mark = getattr(error, "problem_mark", None)
             where = f" (line {mark.line + 1})" if mark else ""
             meta = {"record": {"summary": f"strategy.yaml could not be read{where}: fix the YAML."}}
+        if not isinstance(meta, dict):
+            meta = {"record": {"summary": "strategy.yaml is not a set of fields (key: value)."}}
         record = meta.get("record")
         if isinstance(record, dict):
             for key in TEXT_LISTS:
@@ -56,6 +58,7 @@ def _declared(strategies_dir: Path) -> dict[str, dict]:
 
 # Lists of plain sentences in a record. A sentence with ": " in it and no quotes is read by YAML
 # as a one-key mapping; it is turned back into the sentence, so the page shows it as written.
+# The page shows these as sentences only, so any other structure is written out as "key: value".
 TEXT_LISTS = ("weaknesses", "waiting")
 
 

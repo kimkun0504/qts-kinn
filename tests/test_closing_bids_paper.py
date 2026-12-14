@@ -11,6 +11,7 @@ from kinn import after_hours_paper as ahp
 from kinn import closing_bids_paper as cbp
 
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "owner" / "paper_closing_bids.py"
+AGENT = "Test Agent test@example.com"
 
 
 def load_tool():
@@ -171,3 +172,88 @@ def test_tool_refuses_sessions_before_the_plan(monkeypatch):
     monkeypatch.setattr("sys.argv", ["x", "--since", "2026-12-01", "--day", "2026-12-15"])
     with pytest.raises(SystemExit, match="no session before"):
         tool.main()
+
+
+def test_fills_screened_only_after_the_cutoff_are_live_fills_too():
+    assert cbp.would_fill_live("$20,000 in the auction minutes")
+    assert cbp.would_fill_live("results due")
+    assert cbp.would_fill_live("more than 30% under the 15:49 price (bad data)")
+    assert not cbp.would_fill_live("market value $900M")  # known before the order
+    assert not cbp.would_fill_live("not common stock (ETF)")
+
+
+def _fill(symbol, **extra):
+    return {"day": "2026-12-15", "symbol": symbol, "market_cap": 9e9, "official": 97.0,
+            "adv": 2e8, "prev_close": 100.0, "cik": 77, **good_read(), **extra}  # fmt: skip
+
+
+def test_settlement_reports_every_live_fill_and_unchecked_results(monkeypatch, tmp_path):
+    tool = load_tool()
+    monkeypatch.setattr(tool.time, "sleep", lambda s: None)
+    state = cbp.new_state()
+    thin = _fill("THIN", why="$20,000 in the auction minutes")
+    small = _fill("SMALL", why="market value $900M")
+    cbp.record(state, date(2026, 12, 15), [_fill("BIG"), _fill("NOCIK", cik=None)],
+               [thin, small])  # fmt: skip
+    nxt = date(2026, 12, 16)
+    monkeypatch.setattr(tool, "close_and_next_open",
+                        lambda symbol, day, key: (nxt, 97.0, 99.0))  # fmt: skip
+    monkeypatch.setattr(tool.tool, "get_json", lambda url, host, headers: {})  # SEC: no record
+    tool.settle_all(state, "key", AGENT)
+    settled = {s["symbol"]: s for s in state["signals"] + state["screened"]
+               if s.get("net") is not None}  # fmt: skip
+    assert set(settled) == {"BIG", "NOCIK", "THIN"}  # not SMALL: screened before the order
+    assert (
+        settled["BIG"]["results_checked"] is False and settled["NOCIK"]["results_checked"] is False
+    )
+    page = cbp.report(state)
+    assert "Results check not made" in page and "2 of 2" in page
+    assert "Every order a limit-on-close would have filled (3, including the 1" in page
+
+
+def test_a_failed_request_leaves_that_fill_for_the_next_run(monkeypatch):
+    tool = load_tool()
+    state = cbp.new_state()
+    cbp.record(state, date(2026, 12, 15), [_fill("AAA"), _fill("BBB")], [])
+
+    def close_and_next_open(symbol, day, key):
+        if symbol == "AAA":
+            raise tool.tool.FetchError("HTTP 502 from api.massive.com", 502)
+        return date(2026, 12, 16), 97.0, 99.0
+
+    monkeypatch.setattr(tool, "close_and_next_open", close_and_next_open)
+    monkeypatch.setattr(tool, "results_check", lambda s, day, nxt, agent: False)
+    tool.settle_all(state, "key", AGENT)
+    nets = {s["symbol"]: s.get("net") for s in state["signals"]}
+    assert nets["AAA"] is None and nets["BBB"] is not None
+
+
+def test_the_tool_refuses_a_session_not_finished(monkeypatch):
+    tool = load_tool()
+    monkeypatch.setenv("SEC_USER_AGENT", AGENT)
+    monkeypatch.setattr(tool.tool, "api_key", lambda: "key")
+    monkeypatch.setattr(tool.tool, "latest_finished_session", lambda: date(2026, 12, 14))
+    monkeypatch.setattr("sys.argv", ["x", "--day", "2026-12-15"])
+    with pytest.raises(SystemExit, match="has not finished"):
+        tool.main()
+
+
+def test_an_early_close_is_skipped_not_read(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("KINN_PAPER_DIR", str(tmp_path))
+    tool = load_tool()
+    monkeypatch.setenv("SEC_USER_AGENT", AGENT)
+    monkeypatch.setattr(tool.tool, "api_key", lambda: "key")
+    monkeypatch.setattr(tool.tool, "latest_finished_session", lambda: date(2026, 12, 28))
+    monkeypatch.setattr(tool, "window_to", lambda *a: (_ for _ in ()).throw(AssertionError))
+    monkeypatch.setattr("sys.argv", ["x", "--day", "2026-12-24"])
+    tool.main()
+    assert "closes at 13:00" in capsys.readouterr().out
+
+
+def test_caps_are_written_whole(tmp_path):
+    tool = load_tool()
+    caps = tool.Caps(tmp_path)
+    caps.rows["BIG"] = {"asked": "2026-12-15", "cap": 9e9}
+    caps.save()
+    assert tool.Caps(tmp_path).rows["BIG"]["cap"] == 9e9
+    assert not list(tmp_path.glob("*.tmp"))

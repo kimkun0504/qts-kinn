@@ -15,11 +15,12 @@ from datetime import date
 import duckdb
 import numpy as np
 
+from kinn import after_hours_paper as ahp
 from kinn.core.settings import load_settings
 from kinn.data.store import DataStore
 
 RUN = "20261214T150617Z_claude_after_hours_1982c587"
-FILL_COST = 0.0076  # FILLS.md: measured mean entry cost over the assumed price
+FILL_COST = ahp.FILL_COST  # FILLS.md: measured mean entry cost over the assumed price
 PER_TRADE = 2_000.0
 START, END = date(2004, 1, 2), date(2023, 10, 20)
 RECESSIONS = ((date(2007, 12, 1), date(2009, 6, 30)), (date(2020, 2, 1), date(2020, 4, 30)))

@@ -47,6 +47,7 @@ import gzip
 import importlib.util
 import os
 import re
+import statistics
 import time
 import urllib.error
 import urllib.parse
@@ -289,14 +290,16 @@ def filers(day: date, today: date, sec: Sec) -> tuple[list[int], str] | None:
 
 
 def normal_volume(symbol: str, day: date, key: str) -> float | None:
-    """Average dollar volume of the 20 sessions before ``day``."""
+    """Normal dollar volume: the median close × volume of the 20 sessions before ``day``, as
+    the research's ``adv20_prev`` and the other paper ledgers (it was the mean of the volume-
+    weighted price × volume until 2026-12-14; see PAPER.md)."""
     route = (
         f"/v2/aggs/ticker/{urllib.parse.quote(symbol)}/range/1/day/"
         f"{(day - timedelta(days=45)).isoformat()}/{(day - timedelta(days=1)).isoformat()}"
     )
     bars = tool.massive(route, key, adjusted="true", sort="asc", limit="100").get("results") or []
-    values = [float(b["vw"]) * float(b["v"]) for b in bars[-20:] if b.get("vw") and b.get("v")]
-    return sum(values) / len(values) if len(values) >= 10 else None
+    values = [float(b["c"]) * float(b["v"]) for b in bars[-20:] if b.get("c") and b.get("v")]
+    return statistics.median(values) if len(values) >= 10 else None
 
 
 def next_session(symbol: str, day: date, key: str) -> tuple[date, float] | None:
@@ -333,6 +336,9 @@ def price_at_1530(symbol: str, day: date, key: str) -> float | None:
     return ahp.price_at(ahp.minute_bars(results, day), 930)
 
 
+QUOTE_TRIES = 3
+
+
 def quotes_before(symbol: str, day: date, minute: int, key: str) -> list[dict]:
     """The national quotes of the ten minutes up to ``minute`` of ``day`` (the reading)."""
     query = {"timestamp.gte": minute_ns(day, minute - 10), "timestamp.lte": minute_ns(day, minute),
@@ -357,7 +363,12 @@ def settle_long(s: dict, key: str, now: datetime) -> None:
     day = date.fromisoformat(s["day"])
     if not s.get("quote_checked"):
         rows = quotes_before(s["symbol"], day, s["reading_minute"], key)
-        s.update(ahp.entry_quote(rows, minute_ns(day, s["reading_minute"]), s["entry_high"]))
+        # An empty answer may be the vendor not having the quotes in yet: ask on two more runs
+        # before recording that there was no quote.
+        if rows or s.get("quote_tries", 0) >= QUOTE_TRIES - 1:
+            s.update(ahp.entry_quote(rows, minute_ns(day, s["reading_minute"]), s["entry_high"]))
+        else:
+            s["quote_tries"] = s.get("quote_tries", 0) + 1
     if (
         s.get("net") is None
         or s.get("exit_day") is None
@@ -515,7 +526,7 @@ def main() -> None:
                 if s["symbol"] == symbol.strip().upper() and not ahp.is_long(s)]  # fmt: skip
         if not hits:
             raise SystemExit(f"no signal for {symbol} in the ledger")
-        hits[-1]["borrow"] = text.strip()
+        max(hits, key=lambda s: s["day"])["borrow"] = text.strip()  # the latest signal
     if not args.borrow or args.day:
         sec = Sec(sec_agent())
         key = tool.api_key()

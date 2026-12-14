@@ -151,7 +151,7 @@ def main() -> None:
         hits = [s for s in state["signals"] if s["symbol"] == symbol.strip().upper()]
         if not hits:
             raise SystemExit(f"no signal for {symbol} in the ledger")
-        hits[-1]["borrow"] = text.strip()
+        max(hits, key=lambda s: s["day"])["borrow"] = text.strip()  # the latest signal
     if not args.borrow or args.day or args.since:
         key = tool.api_key()
         last = date.fromisoformat(args.day) if args.day else tool.latest_finished_session()

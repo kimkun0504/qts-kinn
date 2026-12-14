@@ -37,6 +37,7 @@ LONG_START = date(2026, 12, 14)  # long signals are recorded for evenings from t
 # The fills, as strategies/after_hours/FILLS.md measured them: what an order sent at the reading
 # would have paid (the national ask then), and whether the next open had an opening cross.
 ORDER = 2_000.0  # the paper position: an ask good for this much is "deep"
+FILL_COST = 0.0076  # FILLS.md: the ask at the reading over the rule's price, mean of 522 trades
 OPEN_CROSS = {17, 25}  # the vendor's trade conditions of the opening print
 
 
