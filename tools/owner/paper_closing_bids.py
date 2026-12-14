@@ -206,6 +206,11 @@ def main() -> None:
     last = date.fromisoformat(args.day) if args.day else tool.latest_finished_session()
     first = date.fromisoformat(args.since) if args.since else last
     if first < cbp.START:
+        if not args.day and not args.since:
+            raise SystemExit(
+                f"the latest finished session is {last}, before the forward test starts on "
+                f"{cbp.START}; today's session can be read after 16:30 New York time"
+            )
         raise SystemExit(f"the forward test reads no session before {cbp.START}")
     done = set() if args.redo else set(state["sessions"])
     day = first
