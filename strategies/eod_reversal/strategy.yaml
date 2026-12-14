@@ -1,0 +1,26 @@
+name: eod_reversal
+kind: swing               # research script first; no runner yet
+status: closed            # 2026-12-12: no cell met the search bar on 2010-2016; test years not read; see REPORT.md
+engine: intraday
+universe: common stocks at $5+, $10M+ a day, no 8-K that day or the day before; three size bands
+family: intraday_round2   # the round's 9 cells; about 6,400 intraday trials ran on these years before it
+prior_trials: 6           # 3 cells and 3 fill diagnostics, 2026-12-12
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: End-of-day reversal
+  idea: Buy the day's 5 biggest losers at 15:30, sell in the closing auction
+  horizon: 30 minutes
+  verdict: closed
+  result: "+3.2 bp a trade gross, about -12 bp net; -$5,819 a year at 1x in large stocks, 0 of 7 years positive"
+  summary: >-
+    At 15:30, buy the 5 stocks in a size band that are down most from the prior close to
+    15:00, $4,000 each, and sell them market-on-close. Three size bands, each its own rule.
+  weaknesses:
+    - The bounce is real (about 3 bp a trade) and fees alone are about 4 to 8 bp.
+    - The $10M-a-day floor leaves almost no stocks under $300M, where the paper's money is.
+  evidence:
+    - {when: 2026-12-12, title: Search 2010 to 2016, kind: failed, text: "$2B+ t -10.3, $300M-$2B t -11.6 at 1x; under $300M no trades. Gross +3.2 and +3.5 bp a trade."}
+  studies:
+    - {name: End-of-day reversal cells and fill diagnostic, when: 2026-12-12, trials: 6, result: "Search bar not met", verdict: failed}

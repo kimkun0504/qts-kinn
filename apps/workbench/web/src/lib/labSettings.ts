@@ -1,8 +1,8 @@
-import type { LabSettings, SettingsPatch, SweepRequest } from "./lab";
+import type { IntradaySettings, LabSettings, SettingsPatch, SweepRequest } from "./lab";
 
 /** One number on the settings form: where it lives, how it is shown and how it is checked. */
 export interface NumberSpec {
-  path: `${"universe" | "entry" | "exit" | "book"}.${string}`;
+  path: `${"universe" | "entry" | "exit" | "book" | "intraday"}.${string}`;
   label: string;
   unit?: string;
   /** Shown value × scale = the setting (market cap in $M, stops in %). */
@@ -26,7 +26,30 @@ export const NUMBERS: NumberSpec[] = [
   { path: "book.position_size", label: "Position size", unit: "$", scale: 1, min: 100, max: 10_000_000 },
   { path: "book.max_positions", label: "Max open positions", scale: 1, min: 0, max: 10_000, integer: true },
   { path: "book.borrow_rate", label: "Borrow fee a year", unit: "%", scale: 0.01, min: 0, max: 100 },
+  { path: "intraday.enter_within", label: "Enter within", unit: "min", scale: 1, min: 1, max: 30, integer: true },
 ];
+
+/** The Lab's own intraday settings, for an algorithm saved before they existed. */
+export const NO_INTRADAY: IntradaySettings = { enabled: false, read_at: "09:35", enter_within: 2, exit_at: "close", fill: "worst" };
+const CLOCK = /^([01]?\d|2[0-3]):[0-5]\d$/;
+
+function minutes(clock: string): number {
+  const [hours, mins] = clock.split(":").map(Number);
+  return hours * 60 + mins;
+}
+
+/** What is wrong with an intraday rule's two times, or null. */
+export function timesError(readAt: string, exitAt: string): string | null {
+  if (!CLOCK.test(readAt)) return "Read at: a time like 09:28.";
+  const read = minutes(readAt);
+  if (read < 240 || read >= 960) return "Read at: from 04:00 and before 16:00.";
+  if (exitAt === "close") return null;
+  if (exitAt === "open") return read < 570 ? null : "Out at the open needs a read time before 09:30.";
+  if (!CLOCK.test(exitAt)) return "Out at: a time like 09:38.";
+  const leave = minutes(exitAt);
+  if (leave <= read || leave >= 960) return "Out at: after the read time and before 16:00.";
+  return null;
+}
 
 /** The form's state: what the owner typed (blank = keep the code's or the Lab's value). */
 export interface Draft {
@@ -38,12 +61,20 @@ export interface Draft {
   side?: "long" | "short" | "both";
   exclude_blank_checks?: boolean;
   tickers?: string;
+  /** Daily or inside the day; the times and the fill of an intraday rule. */
+  intraday?: boolean;
+  read_at?: string;
+  exit_at?: string;
+  fill?: "worst" | "last" | "open";
+  /** The code's own numbers (SETTINGS["params"]), as typed. */
+  params?: Record<string, string>;
   numbers: Record<string, string>;
   sweep_field?: string;
   sweep_values?: string;
 }
 
 export const SWEEPABLE = ["exit.hold_days", "exit.stop_loss", "exit.take_profit", "book.max_positions", "entry.top_n", "book.borrow_rate"];
+export const INTRADAY_SWEEPABLE = ["exit.stop_loss", "exit.take_profit", "book.max_positions"];
 
 export function toSweep(draft: Draft): { sweep: SweepRequest | null; error: string | null } {
   if (!draft.sweep_field) return { sweep: null, error: null };
@@ -79,7 +110,7 @@ export function readTickers(text: string): { tickers: string[]; bad: string[] } 
   return { tickers: [...new Set(words.filter(valid))].sort(), bad: words.filter((w) => !valid(w)) };
 }
 
-type Section = "universe" | "entry" | "exit" | "book";
+type Section = "universe" | "entry" | "exit" | "book" | "intraday";
 
 function deepMerge<T>(base: T, patch: unknown): T {
   if (!patch || typeof patch !== "object") return base;
@@ -98,7 +129,7 @@ export function base(defaults: LabSettings, inCode: SettingsPatch | null): LabSe
 
 function get(settings: LabSettings, path: string): number | null {
   const [section, key] = path.split(".") as [Section, string];
-  const value = (settings[section] as Record<string, unknown>)[key];
+  const value = ((settings[section] ?? (section === "intraday" ? NO_INTRADAY : {})) as Record<string, unknown>)[key];
   return typeof value === "number" ? value : null;
 }
 
@@ -110,8 +141,9 @@ export function shown(settings: LabSettings, spec: NumberSpec): string {
   return String(Number(display.toFixed(6)));
 }
 
-/** Check the draft and turn it into the settings to send. Errors name the field. */
-export function toPatch(draft: Draft): { patch: SettingsPatch; errors: string[] } {
+/** Check the draft and turn it into the settings to send. Errors name the field. ``against``
+ *  (the Lab's defaults with the code's SETTINGS) is needed to check an intraday rule's times. */
+export function toPatch(draft: Draft, against?: LabSettings): { patch: SettingsPatch; errors: string[] } {
   const patch: SettingsPatch = {};
   const errors: string[] = [];
   if (draft.period) patch.period = draft.period;
@@ -128,6 +160,22 @@ export function toPatch(draft: Draft): { patch: SettingsPatch; errors: string[] 
   if (draft.rank_order) put("entry", "rank_order", draft.rank_order);
   if (draft.side) put("entry", "side", draft.side);
   if (draft.exclude_blank_checks !== undefined) put("universe", "exclude_blank_checks", draft.exclude_blank_checks);
+  if (draft.intraday !== undefined) put("intraday", "enabled", draft.intraday);
+  if (draft.read_at) put("intraday", "read_at", draft.read_at);
+  if (draft.exit_at) put("intraday", "exit_at", draft.exit_at);
+  if (draft.fill) put("intraday", "fill", draft.fill);
+  const inCode = against?.intraday ?? NO_INTRADAY;
+  if (draft.intraday ?? inCode.enabled) {
+    const wrong = timesError(draft.read_at ?? inCode.read_at, draft.exit_at ?? inCode.exit_at);
+    if (wrong) errors.push(wrong);
+  }
+  for (const [name, text] of Object.entries(draft.params ?? {})) {
+    const typed = text.trim().replace(/,/g, "");
+    if (!typed) continue;
+    const value = Number(typed);
+    if (!Number.isFinite(value)) errors.push(`${name}: not a number.`);
+    else patch.params = { ...patch.params, [name]: value };
+  }
   if (draft.tickers !== undefined && draft.tickers.trim()) {
     const { tickers, bad } = readTickers(draft.tickers);
     if (bad.length) errors.push(`Only these stocks: not a ticker: ${bad.slice(0, 5).join(", ")}.`);
@@ -179,6 +227,15 @@ export function fromSettings(settings: LabSettings, against: LabSettings): Draft
     if (value === get(against, spec.path)) continue;
     draft.numbers[spec.path] = value == null ? "0" : String(Number((value / spec.scale).toFixed(6)));
   }
+  const was = settings.intraday ?? NO_INTRADAY;
+  const now = against.intraday ?? NO_INTRADAY;
+  if (was.enabled !== now.enabled) draft.intraday = was.enabled;
+  if (was.read_at !== now.read_at) draft.read_at = was.read_at;
+  if (was.exit_at !== now.exit_at) draft.exit_at = was.exit_at;
+  if (was.fill !== now.fill) draft.fill = was.fill;
+  for (const [name, value] of Object.entries(settings.params ?? {})) {
+    if (against.params && name in against.params && against.params[name] !== value) draft.params = { ...draft.params, [name]: String(value) };
+  }
   return draft;
 }
 
@@ -191,6 +248,11 @@ export function changed(draft: Draft): boolean {
     draft.exclude_blank_checks !== undefined ||
     draft.tickers?.trim() ||
     draft.sweep_field ||
+    draft.intraday !== undefined ||
+    draft.read_at ||
+    draft.exit_at ||
+    draft.fill ||
+    Object.values(draft.params ?? {}).some((v) => v.trim()) ||
     Object.values(draft.numbers).some((v) => v.trim()),
   );
 }

@@ -19,7 +19,7 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/intraday_rebound` | claude | 2026-11-15 | parked; see its REPORT.md |
 | `strategies/random_entry` | claude | 2026-11-15 | canary; change only with the canary tests |
 | `strategies/rebound_limit` | claude | 2026-11-16 | parked: failed the holdout; reversal signals and fast-fall entries did not reach the target, see its REPORT.md |
-| `strategies/intraday_momentum` | claude | 2026-11-16 | development study and fill measurement done: marginal, owner to decide; see its REPORT.md |
+| `strategies/intraday_momentum` | claude | 2026-11-16 | closed: the gap-filtered breakout failed validation 2017 to 2023 (2026-12-12), Sharpe −0.96 at measured costs; see its REPORT.md |
 | `strategies/recent_search` | claude | 2026-11-16 | parked: 2,689 cells on 2018–2022 incl. timed news, no long candidate; see its REPORT.md |
 | `strategies/swing_search` | claude | 2026-11-16 | event-study: rule A50 (earnings drift, $50M–$300M) passed its tests on 2005–2009, 2018–2022 and 2023; auction fills not yet measured |
 | `strategies/earnings_drift` | claude | 2026-11-16 | developing: rule A50 passed its one holdout run (owner, 2026-11-16); fills measured from ticks; not yet traded |
@@ -75,6 +75,13 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/big_prints` | claude | 2026-11-18 | quiet up days traded in unusually large pieces |
 | `strategies/seasonality` | claude | 2026-11-23 | closed: same-month seasonality, 4 cells, none passes (−0.29% to +0.03% a month) |
 | `strategies/asset_growth` | claude | 2026-11-23 | closed: slow asset growers, 4 cells, all lose after costs |
+| `strategies/premarket_fade` | claude | 2026-11-30 | closed: short at 09:28 a stock up 20% before the open (owner's idea); the dip exits lose all day and within ten minutes (81 trials), one hold-to-the-close cell is a lead |
+| `strategies/macd_minute` | claude | 2026-12-01 | closed: MACD crosses on one-minute bars (owner's idea), 6 cells, no edge before costs |
+| `strategies/earnings_gap_day` | claude | 2026-12-12 | closed: the same-day leg of an earnings gap, 4 cells on 2010–2016, none met the bar (best +0.40% a trade at 2×); test years not read |
+| `strategies/close_momentum` | claude | 2026-12-12 | closed: index funds from 15:30 to the close with the day's move; search bars not met, the one follow-up on 2013–2023 failed (−1.67 bp a trade at 2×) |
+| `strategies/eod_reversal` | claude | 2026-12-12 | closed: round 2 plan 1, buy the day's losers at 15:30, sell in the closing auction; +3 bp a trade gross against about 15 bp of cost, search bar not met |
+| `strategies/gap_reversal_open` | claude | 2026-12-12 | closed: round 2 plan 2, market-neutral gap reversal through the opening auction; +2 to +7 bp a position gross, gap-downs kept falling; search bar not met |
+| `strategies/daytime_anomaly` | claude | 2026-12-12 | closed: round 2 plan 3, anomaly basket held 09:45 to 15:30; +14 bp a day gross long-short, about 11 bp a position of daily costs; search bar not met |
 | `strategies/<new>` | whoever claims it | | one owner per strategy |
 | `research/claude` | claude | | sandbox |
 | `research/gpt`, `research/external` | gpt | | sandbox; Astra's delivery lands in `external/` |

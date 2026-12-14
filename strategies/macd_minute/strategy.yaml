@@ -1,0 +1,27 @@
+name: macd_minute
+kind: swing               # a Lab minute rule; no runner
+status: parked            # 6 cells, no edge before costs; closed 2026-12-01; see REPORT.md
+engine: intraday
+universe: liquid common stock in three sizes ($300M and over), one-minute bars from 04:00 to 12:00
+family: macd_minute
+prior_trials: 6
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: MACD on one-minute bars
+  idea: Buy just before the MACD crosses its signal line, sell just before it crosses back
+  horizon: Minutes
+  verdict: closed
+  result: "Nothing before costs (-0.003% a trade on 25 million round trips), -0.10% to -0.20% after them"
+  summary: >-
+    The owner's idea. MACD 12, 26, 9 on one-minute closes from 04:00 to 12:00 in liquid
+    stocks: bought when the cross is two minutes away at the present slope, sold the same
+    way, compared with acting on the cross itself.
+  weaknesses:
+    - No edge before costs in any size of company or any year.
+    - Four to six round trips a stock a day, each paying the spread and the commission.
+  evidence:
+    - {when: 2026-12-01, title: Six cells on 2010 to 2017, kind: failed, text: "Before costs -0.002% to -0.004% a trade; after costs -0.10% (large), -0.15% (mid), -0.20% (small); 0 of 8 years."}
+  studies:
+    - {name: MACD crosses on one-minute bars, when: 2026-12-01, trials: 6, result: "No cell near the bar; acting early is no better than acting on the cross", verdict: failed}

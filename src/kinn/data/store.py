@@ -53,7 +53,8 @@ class DataStore:
         self.build_id = build_id
         self.root = builds / build_id
         self.info = json.loads((self.root / "build.json").read_text())
-        self.bars_root = settings.data_dir / "bars" / self.info["bars_id"]
+        self.bars_id = self.info["bars_id"]
+        self.bars_root = settings.data_dir / "bars" / self.bars_id
         self.bars_roots = [self.bars_root]
         if unseal:
             self.bars_roots.append(
@@ -280,6 +281,17 @@ class DataStore:
             "order by symbol, bar_start",
             [symbols],
         )
+
+    def minute_files(self, start: date, end: date) -> list[tuple[date, Path]]:
+        """The minute-bar file of every session in the range that has one, oldest first."""
+        self._check(start, end, "minute")
+        found = []
+        for day in self.sessions(start, end):
+            name = Path("minute") / f"year={day.year}" / f"{day.isoformat()}.parquet"
+            path = next((r / name for r in self.bars_roots if (r / name).exists()), None)
+            if path is not None:
+                found.append((day, path))
+        return found
 
     def daily(self, start: date, end: date, *, symbols: list[str]) -> pa.Table:
         """Raw daily bars by symbol (for ETFs and other names outside the security master)."""

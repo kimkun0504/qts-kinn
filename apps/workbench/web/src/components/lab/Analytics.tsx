@@ -45,14 +45,15 @@ export function BookPanel({ summary, equity }: { summary: Summary; equity: Equit
       </Panel>
     );
   }
-  const matched = equity.spy_matched ?? null;
+  const inside = Boolean(summary.intraday);
+  const matched = inside ? null : (equity.spy_matched ?? null);
   const invested = equity.positions.map((p) => Math.min(p * (size ?? 0), equity.capital));
   const average = invested.reduce((a, b) => a + b, 0) / Math.max(1, invested.length);
   return (
     <Panel title={title} aside={aside}>
       {view === "profit" && (
         <LineChart
-          title="The book's profit beside SPY"
+          title={inside ? "The book's profit" : "The book's profit beside SPY"}
           labels={equity.dates}
           series={[
             { name: "The book", short: "Book", values: filled(equity.profit), color: "var(--series-1)" },
@@ -67,7 +68,7 @@ export function BookPanel({ summary, equity }: { summary: Summary; equity: Equit
                   },
                 ]
               : []),
-            { name: "SPY on all the capital", short: "SPY all-in", values: filled(equity.spy), color: "var(--series-2)", dash: "5 4" },
+            ...(inside ? [] : [{ name: "SPY on all the capital", short: "SPY all-in", values: filled(equity.spy), color: "var(--series-2)", dash: "5 4" }]),
           ]}
           format={(v) => money(v)}
         />
@@ -108,13 +109,17 @@ export function BookPanel({ summary, equity }: { summary: Summary; equity: Equit
       )}
       <PanelNote>
         {view === "profit" &&
-          (matched
-            ? side === "both"
-              ? `Longs and shorts together: the dotted line holds SPY at the book's net exposure each day (long value less short value), so it shows how much of the profit the market's direction explains; the dashed line holds SPY with all the capital.`
-              : short
-                ? `The book was short ${dollars(average)} on average (${plainPct(average / equity.capital)} of ${dollars(equity.capital)}). The dotted line sells that much SPY short on the same days, so it is the fair comparison; the dashed line holds SPY with all the capital.`
-                : `SPY on the same capital is fully invested every day; the book held ${dollars(average)} on average (${plainPct(average / equity.capital)} of ${dollars(equity.capital)}). The dotted line puts that money in SPY on the same days, so it is the fair comparison.`
-            : "SPY is shown fully invested on the same capital. Run again to see it at the book's own exposure.")}
+          (inside
+            ? summary.intraday?.by_minute
+              ? `Every position is opened and closed inside its own session, so the book holds nothing overnight and is not set against SPY. At its busiest minute it had ${dollars(average)} at work on an average day.`
+              : `Every position is opened and closed inside its own session, so the book holds nothing overnight and is not set against SPY. It had ${dollars(average)} at work on an average day, for the minutes between the read time and the way out.`
+            : matched
+              ? side === "both"
+                ? `Longs and shorts together: the dotted line holds SPY at the book's net exposure each day (long value less short value), so it shows how much of the profit the market's direction explains; the dashed line holds SPY with all the capital.`
+                : short
+                  ? `The book was short ${dollars(average)} on average (${plainPct(average / equity.capital)} of ${dollars(equity.capital)}). The dotted line sells that much SPY short on the same days, so it is the fair comparison; the dashed line holds SPY with all the capital.`
+                  : `SPY on the same capital is fully invested every day; the book held ${dollars(average)} on average (${plainPct(average / equity.capital)} of ${dollars(equity.capital)}). The dotted line puts that money in SPY on the same days, so it is the fair comparison.`
+              : "SPY is shown fully invested on the same capital. Run again to see it at the book's own exposure.")}
         {view === "profit" && summary.beta_spy != null && ` Beta to SPY ${num(summary.beta_spy, 2)}, correlation ${num(summary.correlation_spy ?? null, 2)} (daily, over the book's sessions).`}
         {view === "sharpe" && `The annualised Sharpe of the book's daily profit over the 252 sessions before each one; ${num(summary.sharpe ?? null, 2)} over the whole period.`}
         {view === "drawdown" && `Worst ${money(summary.max_drawdown)} (${pct(summary.max_drawdown_pct ?? null, 1)} of the capital), measured on each session's close.`}
@@ -320,7 +325,7 @@ export function LuckPanel({ runId }: { runId: string }) {
 export function SignalPathPanel({ runId, short = false }: { runId: string; short?: boolean }) {
   const { data, error } = useLoad(() => lab.path(runId), `path-${runId}`);
   const [around, setAround] = useState(false);
-  if (error || !data) return null;
+  if (error || !data?.horizons) return null;
   const start = around ? 0 : Math.max(0, data.horizons.indexOf(0));
   const cut = <T,>(values: T[]) => values.slice(start);
   const horizons = cut(data.horizons);

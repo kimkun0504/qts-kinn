@@ -1,0 +1,26 @@
+name: earnings_gap_day
+kind: swing               # research script first; no runner yet
+status: closed            # 2026-12-12: no cell met the bar on 2010-2016; test years not read; see REPORT.md
+engine: intraday
+universe: listed common stock, $300M to $2B, prior close >= $5, $1M a day, earnings 8-K accepted from 16:00 the day before to 09:25
+family: earnings_gap_day
+prior_trials: 13          # 1 prior (GPT's earnings gap follow-through, 2026-11-17), 4 cells and 8 diagnostic exits (2026-12-12)
+cost_calibration: ibkr_pro_tiered
+owner: claude
+
+record:
+  title: Earnings gap, same day
+  idea: Trade the same-day leg of an earnings gap (short on Rule 201 limits, long on stops) to 15:30
+  horizon: Intraday
+  verdict: closed
+  result: "No cell met the bar on 2010 to 2016; best +0.40% a trade at 2x (long, gap up 10-20%)"
+  summary: >-
+    An earnings 8-K accepted from 16:00 the day before to 09:24, in a $300M to $2B company that
+    opens 10% or more away on three times its usual opening volume. Short a break of the
+    5-minute low on a resting Rule 201 limit, or buy a break of the 5-minute high; out at 15:30.
+  weaknesses:
+    - The short side is entered only on bounces under Rule 201, and those trades earn nothing.
+  evidence:
+    - {when: 2026-12-12, title: Search 2010 to 2016, kind: failed, text: "Four cells, none met the bar. Shorts -0.26% and +0.21% a trade at 2x; long 10-20% +0.40%, weekly t 2.26."}
+  studies:
+    - {name: Earnings gap same-day cells, when: 2026-12-12, trials: 12, result: "None met +1.0% a trade at 2x", verdict: failed}
