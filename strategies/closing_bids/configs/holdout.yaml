@@ -1,0 +1,5 @@
+# The cell "2% large open" on the holdout: the one run, by the owner, with --unseal.
+# Frozen 2026-12-14 before the holdout was read (HOLDOUT.md). Do not edit after the run.
+period: {start: 2023-11-09, end: 2026-11-05}   # signal sessions; each sells at the next open
+rule: {type: closing_bids, depth: 0.02, floor: 0.30, cap_min: 2000000000, min_adv: 250000, min_price: 1.0, min_auction: 50000}
+bar: {trades: 50, mean: 0.005, weekly_t: 2.5, years_positive: 2}

@@ -1,0 +1,5 @@
+# The same rule on 2018-2022 (research test years, already read): the rehearsal, run --scratch.
+# It must reproduce the research (1,521 fills, +1.35% a trade, weekly t 1.37) before the holdout run.
+period: {start: 2018-01-02, end: 2022-12-30}
+rule: {type: closing_bids, depth: 0.02, floor: 0.30, cap_min: 2000000000, min_adv: 250000, min_price: 1.0, min_auction: 50000}
+bar: {trades: 50, mean: 0.005, weekly_t: 2.5, years_positive: 2}
