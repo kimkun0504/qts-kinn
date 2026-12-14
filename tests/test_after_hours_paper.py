@@ -529,3 +529,63 @@ def test_massive_failures_leave_the_filer_to_be_read_again(monkeypatch):
         [],
         [],
     )
+
+
+def long_read(reaction):
+    return {"base": 20.0, "reading_minute": 1000, "reaction": reaction, "traded": 80_000.0,
+            "entry": 21.5, "entry_minute": 1001, "entry_high": 22.0,
+            "entry_dollars": 9000.0}  # fmt: skip
+
+
+def test_long_signal_bounds_and_the_forward_start():
+    day = date(2026, 12, 15)
+    assert ahp.is_long_signal(long_read(0.05), 8e8, 1e6, day) == (True, "long signal")
+    assert ahp.is_long_signal(long_read(0.1499), 8e8, 1e6, day)[0]
+    assert not ahp.is_long_signal(long_read(0.15), 8e8, 1e6, day)[0]
+    assert not ahp.is_long_signal(long_read(0.0499), 8e8, 1e6, day)[0]
+    assert "market value" in ahp.is_long_signal(long_read(0.1), 2e9, 1e6, day)[1]
+    assert "250,000" in ahp.is_long_signal(long_read(0.1), 8e8, 2e5, day)[1]
+    assert "before" in ahp.is_long_signal(long_read(0.1), 8e8, 1e6, date(2026, 12, 11))[1]
+
+
+def test_settle_long_charges_the_research_costs():
+    out = ahp.settle_long(22.0, 23.1, 5e6)
+    assert out["net"] == pytest.approx(0.05 - 0.0010 - 2 * max(0.000175, 0.0035 / 22.0))
+
+
+def test_tool_records_a_long_signal_from_the_forward_start_only(monkeypatch, tmp_path):
+    tool = load_tool()
+    monkeypatch.setattr(tool.time, "sleep", lambda s: None)
+
+    def run(day):
+        subs = {"tickers": ["UPCO"], "filings": {"recent": {
+            "form": ["8-K"], "items": ["2.02"], "accessionNumber": ["acc"],
+            "acceptanceDateTime": [f"{day.isoformat()}T21:05:00.000Z"]}}}  # fmt: skip
+        monkeypatch.setattr(tool.tool, "get_json", lambda url, host, headers: subs)
+        bars = [
+            {"t": ms(day, 959), "h": 20.0, "l": 20.0, "c": 20.0, "v": 1000},
+            {"t": ms(day, 990), "h": 21.9, "l": 21.5, "c": 21.8, "v": 5000},
+            {"t": ms(day, 996), "h": 22.0, "l": 21.6, "c": 21.7, "v": 400},
+        ]
+
+        def massive(route, key, **query):
+            if "/minute/" in route:
+                return {"results": bars}
+            if "/range/1/day/" in route:
+                return {"results": [{"vw": 20.0, "v": 100_000, "o": 23.0}] * 20}
+            return {"results": {"type": "CS", "market_cap": 8e8}}
+
+        monkeypatch.setattr(tool.tool, "massive", massive)
+        return tool.evening(day, [42], "key", tool.Sec(AGENT, interval=0))
+
+    signals, seen, _ = run(date(2026, 12, 11))
+    assert signals == [] and "not down 15%" in seen[0]["why"]
+    signals, seen, _ = run(date(2026, 12, 15))
+    assert [s["side"] for s in signals] == ["long"] and seen[0]["why"] == "long signal"
+    assert signals[0]["entry_high"] == 22.0
+    state = ahp.new_state()
+    ahp.record(state, date(2026, 12, 15), signals, seen, filers=1)
+    state["signals"][0].update(ahp.settle_long(22.0, 23.0, 1e6))
+    page = ahp.report(state)
+    assert "Signals: 0 (0 closed, 0 waiting)." in page
+    assert "## The long side" in page and "| 2026-12-15 | UPCO | $800M | +9.0% | $22.00 |" in page

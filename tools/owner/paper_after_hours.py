@@ -13,7 +13,9 @@ before today) it:
 3. for each, looks up the stock's type and market value at Massive, its normal dollar volume
    (20 sessions of daily bars), and that evening's minute bars;
 4. applies the rule of strategies/after_hours ("short mid down15 open") and records each
-   signal; later runs fill in the next open and the result.
+   signal; later runs fill in the next open and the result. From the evening of 2026-12-14 it
+   also records the long side of strategies/after_hours/PAPER.md (up 5% to 15%, bought at the
+   minute's high, sold at the next open), in its own section of the report.
 
 It asks the SEC at most four times a second and reads each company once a run. The SEC also
 answers HTTP 403 for a file it does not have (the index of a holiday), so after a 403 the tool
@@ -392,7 +394,20 @@ def evening(
             continue
         done.append(cik)
         ok, why = ahp.is_signal(read, cap, adv)
+        long_ok, long_why = ahp.is_long_signal(read, cap, adv, day)
+        if long_ok:
+            why = long_why
         seen.append({**row, "why": why, "reaction": None if read is None else read["reaction"]})
+        if long_ok:
+            signals.append(
+                {**row, "side": "long", "market_cap": float(cap), "adv": adv, **read,
+                 "next_open": None, "gross": None, "net": None}
+            )  # fmt: skip
+            print(
+                f"  long signal: {symbol} {100 * read['reaction']:+.1f}% after hours, "
+                f"bought at ${read['entry_high']:.2f}",
+                flush=True,
+            )
         if ok:
             signals.append(
                 {
@@ -450,7 +465,8 @@ def main() -> None:
     state = ahp.load_state(folder)
     for note in args.borrow:
         symbol, _, text = note.partition("=")
-        hits = [s for s in state["signals"] if s["symbol"] == symbol.strip().upper()]
+        hits = [s for s in state["signals"]
+                if s["symbol"] == symbol.strip().upper() and not ahp.is_long(s)]  # fmt: skip
         if not hits:
             raise SystemExit(f"no signal for {symbol} in the ledger")
         hits[-1]["borrow"] = text.strip()
@@ -474,12 +490,15 @@ def main() -> None:
                     print(f"{day}: stopped ({error}); the next run reads it again", flush=True)
                 ahp.save(folder, state)
         for s in state["signals"]:
-            if s.get("net") is not None and s.get("net_1530") is not None:
+            if s.get("net") is not None and (ahp.is_long(s) or s.get("net_1530") is not None):
                 continue
             found = next_session(s["symbol"], date.fromisoformat(s["day"]), key)
             if not found:
                 continue
             when, opened = found
+            if ahp.is_long(s):
+                s.update(ahp.settle_long(s["entry_high"], opened, s["adv"]))
+                continue
             if s.get("net") is None:
                 s.update(ahp.settle(s["entry"], opened, s["adv"]))
             if s.get("net_1530") is None and (now.date(), now.hour * 60 + now.minute) > (when, 932):

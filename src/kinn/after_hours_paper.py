@@ -31,6 +31,9 @@ FALL = -0.15
 MIN_DOLLARS, MIN_ADV, MIN_PRICE, THIN = 50_000.0, 250_000.0, 1.0, 5_000.0
 BORROW_NIGHT = 0.10 / 252  # a night's borrow at 10% a year, as the research charged
 EARNINGS_ITEM = "2.02"
+# The long side (strategies/after_hours/PAPER.md): up 5% to 15%, bought at the minute's high.
+RISE_MIN, RISE_MAX = 0.05, 0.15
+LONG_START = date(2026, 12, 14)  # long signals are recorded for evenings from this one on
 
 
 @dataclass(frozen=True)
@@ -151,6 +154,40 @@ def is_signal(read: dict | None, market_cap: float | None, adv: float | None) ->
     return True, "signal"
 
 
+def is_long_signal(
+    read: dict | None, market_cap: float | None, adv: float | None, day: date
+) -> tuple[bool, str]:
+    """Whether a reading is a signal of the long side, and if not, why. The same reading and
+    filters as the short; only the reaction differs, and the entry is the minute's high."""
+    if day < LONG_START:
+        return False, "before the long side's forward test"
+    if read is None:
+        return False, "no reading (too few after-hours trades around it)"
+    if market_cap is None or not CAP_MIN <= market_cap < CAP_MAX:
+        return False, "market value outside $300M to $2B"
+    if adv is None or adv < MIN_ADV:
+        return False, "under $250,000 a day"
+    if read["traded"] < MIN_DOLLARS:
+        return False, f"${read['traded']:,.0f} traded after hours (under $50,000)"
+    if read["entry_high"] < MIN_PRICE:
+        return False, "under $1"
+    if not RISE_MIN <= read["reaction"] < RISE_MAX:
+        return False, f"{100 * read['reaction']:+.1f}% after hours (not up 5% to 15%)"
+    return True, "long signal"
+
+
+def settle_long(entry: float, next_open: float, adv: float) -> dict:
+    """The long's return from ``entry`` (the minute's high) to the next open, before and after
+    the research's costs (the allowance on the sale at the open, commission both ways)."""
+    gross = next_open / entry - 1
+    cost = tier(adv) + 2 * min(0.01, max(0.000175, 0.0035 / entry))
+    return {"next_open": next_open, "gross": gross, "net": gross - cost}
+
+
+def is_long(signal: dict) -> bool:
+    return signal.get("side") == "long"
+
+
 def tier(adv: float) -> float:
     """The auction allowance for the buy-back at the open, by normal dollar volume (one side)."""
     return 0.0025 if adv < 1e6 else 0.0010 if adv < 1e7 else 0.0005 if adv < 1e8 else 0.0002
@@ -248,7 +285,8 @@ def pending(state: dict) -> list[dict]:
 
 def report(state: dict) -> str:
     """The ledger as a page."""
-    done = [s for s in state["signals"] if s.get("net") is not None]
+    shorts = [s for s in state["signals"] if not is_long(s)]
+    done = [s for s in shorts if s.get("net") is not None]
     partial = sorted(state.get("partial") or {})
     still = f" ({', '.join(partial)} read in part so far)" if partial else ""
     lines = [
@@ -259,8 +297,8 @@ def report(state: dict) -> str:
         "",
         f"Evenings recorded: {len(state['evenings'])}{still}. "
         f"Results 8-Ks looked at: {len(state['seen'])}. "
-        f"Signals: {len(state['signals'])} ({len(done)} closed, "
-        f"{len(state['signals']) - len(done)} waiting).",
+        f"Signals: {len(shorts)} ({len(done)} closed, "
+        f"{len(shorts) - len(done)} waiting).",
     ]
     held = [s["net_1530"] for s in done if s.get("net_1530") is not None]
     if done:
@@ -279,7 +317,7 @@ def report(state: dict) -> str:
         "| After costs | Held to 15:30 | Borrow (IBKR) |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    for s in sorted(state["signals"], key=lambda s: (s["day"], s["symbol"])):
+    for s in sorted(shorts, key=lambda s: (s["day"], s["symbol"])):
         out = "waiting" if s.get("net") is None else f"{100 * s['net']:+.2f}%"
         opened = "" if s.get("next_open") is None else f"${s['next_open']:.2f}"
         held = "" if s.get("net_1530") is None else f"{100 * s['net_1530']:+.2f}%"
@@ -296,7 +334,44 @@ def report(state: dict) -> str:
         "thing this ledger has to answer.",
         "",
     ]
-    return "\n".join(lines)
+    return "\n".join(lines + long_report(state))
+
+
+def long_report(state: dict) -> list[str]:
+    """The long side's section (strategies/after_hours/PAPER.md)."""
+    longs = [s for s in state["signals"] if is_long(s)]
+    done = [s for s in longs if s.get("net") is not None]
+    lines = [
+        "## The long side (forward test from 2026-12-14)",
+        "",
+        "A company of $300M to $2B up 5% to 15% half an hour after an after-close results 8-K;",
+        "bought at the high of the next minute, sold at the next open. Plan and bars:",
+        "strategies/after_hours/PAPER.md (read at 60 settled signals or on 2027-06-30).",
+        "",
+        f"Signals: {len(longs)} ({len(done)} closed, {len(longs) - len(done)} waiting).",
+    ]
+    if done:
+        net = [s["net"] for s in done]
+        lines.append(
+            f"Closed: average {100 * sum(net) / len(net):+.2f}% after costs; "
+            f"{sum(n > 0 for n in net)} of {len(net)} made money."
+        )
+    lines += [
+        "",
+        "| Evening | Stock | Value | After hours | Bought at | Thin minute | Next open "
+        "| After costs |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for s in sorted(longs, key=lambda s: (s["day"], s["symbol"])):
+        out = "waiting" if s.get("net") is None else f"{100 * s['net']:+.2f}%"
+        opened = "" if s.get("next_open") is None else f"${s['next_open']:.2f}"
+        lines.append(
+            f"| {s['day']} | {s['symbol']} | ${s['market_cap'] / 1e6:,.0f}M "
+            f"| {100 * s['reaction']:+.1f}% | ${s['entry_high']:.2f} "
+            f"| {'yes' if s['entry_dollars'] < THIN else 'no'} | {opened} | {out} |"
+        )
+    lines.append("")
+    return lines
 
 
 def paper_dir(runs_dir: Path) -> Path:
