@@ -142,6 +142,7 @@ def test_after_hours_long_day_buys_the_minute_high():
     paid = 21.7 * 1.001
     assert t["gross"] == pytest.approx(21.0 / 20.0 * 20.0 / paid - 1)
     assert t["net"] == pytest.approx(t["gross"] - 0.0010 - 2 * max(0.000175, 0.0035 / paid))
+    assert (t["reading_minute"], t["entry_minute"], t["next_day"]) == (995, 996, date(2024, 3, 8))
     assert lr.after_hours_long_day(day, [row], {}, bars, rule) == []
 
 

@@ -301,7 +301,10 @@ def after_hours_long_day(
         allowance, fee = tier(row["adv"]), commission(paid)
         out.append(trade_row(day, row, gross, allowance + 2 * fee, 2 * allowance + 2 * fee,
                              reaction=read["reaction"], paid=paid, accepted=minute,
-                             entry_dollars=read["entry_dollars"]))  # fmt: skip
+                             reading_minute=read["reading_minute"],
+                             entry_minute=read["entry_minute"], base=read["base"],
+                             entry_dollars=read["entry_dollars"],
+                             next_day=row["next_date"]))  # fmt: skip
     return out
 
 

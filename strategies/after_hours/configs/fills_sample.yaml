@@ -1,0 +1,5 @@
+# The long cell on 2015 to 20 October 2023 (research years, already read), run --scratch only to list
+# entries for the tick sample of FILLS.md. Not a test of the rule; not counted.
+period: {start: 2015-01-02, end: 2023-10-20}
+rule: {type: after_hours_long, rise_min: 0.05, rise_max: 0.15, cap_min: 300000000, cap_max: 2000000000, min_adv: 250000, min_dollars: 50000, min_price: 1.0}
+bar: {trades: 50, mean: 0.005, weekly_t: 2.5, years_positive: 2}
