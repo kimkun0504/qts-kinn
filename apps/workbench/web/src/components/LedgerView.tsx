@@ -41,9 +41,17 @@ function behind(last: string | null): number {
   return Math.max(0, days - 1);
 }
 
+const evening = (page: { layout?: string; side: string }) => page.layout === "evening" || (page.layout == null && page.side === "short");
+
+function askCell(r: LedgerRow): string {
+  if (r.quoted == null) return "not read yet";
+  if (!r.quoted || r.ask == null) return "no quote";
+  return `${price(r.ask)} (${pct(r.ask_cost, 1)})`;
+}
+
 function columns(page: LedgerPage): Column<LedgerRow>[] {
   const head: Column<LedgerRow>[] = [
-    { key: "day", header: page.side === "short" ? "Evening" : "Day", align: "left", sortable: true, render: (r) => day(r.day, true) },
+    { key: "day", header: evening(page) ? "Evening" : "Day", align: "left", sortable: true, render: (r) => day(r.day, true) },
     { key: "symbol", header: "Stock", align: "left", sortable: true, render: (r) => <StockLink symbol={r.symbol} /> },
     { key: "market_cap", header: "Value", sortable: true, render: (r) => millions(r.market_cap) },
   ];
@@ -51,7 +59,20 @@ function columns(page: LedgerPage): Column<LedgerRow>[] {
     { key: "net", header: "After costs", sortable: true, signed: true, strong: true, render: (r) => pct(r.net) },
     { key: "alternative", header: page.alternative, sortable: true, signed: true, render: (r) => pct(r.alternative) },
   ];
-  if (page.side === "short") {
+  if (evening(page) && page.side === "long") {
+    return [
+      ...head,
+      { key: "accepted", header: "Filed", sortable: true, muted: true, render: (r) => r.accepted ?? "–" },
+      { key: "move", header: "After hours", sortable: true, signed: true, render: (r) => pct(r.move, 1) },
+      { key: "entry", header: "Bought at", render: (r) => price(r.entry) },
+      { key: "ask_cost", header: "Ask at the reading", sortable: true, render: askCell },
+      { key: "thin", header: "Thin minute", sortable: true, render: (r) => (r.thin ? "yes" : "no") },
+      { key: "exit", header: "Next open", render: (r) => price(r.exit) },
+      { key: "cross", header: "Opening cross", sortable: true, render: (r) => (r.cross == null ? "–" : r.cross ? "yes" : "no") },
+      ...tail,
+    ];
+  }
+  if (evening(page)) {
     return [
       ...head,
       { key: "accepted", header: "Filed", sortable: true, muted: true, render: (r) => r.accepted ?? "–" },
@@ -82,7 +103,7 @@ function value(row: LedgerRow, key: string) {
 }
 
 function Evenings({ page }: { page: LedgerPage }) {
-  const short = page.side === "short";
+  const short = evening(page);
   const cols: Column<LedgerEvening>[] = [
     { key: "day", header: short ? "Evening" : "Day", align: "left", render: (e) => day(e.day, true) },
     ...(short ? [{ key: "filers", header: "8-K filers", render: (e: LedgerEvening) => int(e.filers) }] : []),
@@ -124,7 +145,13 @@ export function LedgerView({ name }: { name: string }) {
     { label: page.alternative, value: pct(s.alternative), note: s.alternative_count ? `on ${s.alternative_count}` : "none yet" },
     page.benchmark
       ? { label: `Over ${page.benchmark}`, value: pct(s.over_benchmark), note: "same days" }
-      : { label: "Borrow recorded", value: `${s.borrow_recorded} of ${s.signals}`, note: "from IBKR" },
+      : page.side === "long"
+        ? {
+            label: "Ask over the rule's price",
+            value: pct(s.ask_cost ?? null),
+            note: s.cross_checked ? `${s.cross} of ${s.cross_checked} opened with a cross` : `quoted ${s.quoted ?? 0} of ${s.quote_checked ?? 0}`,
+          }
+        : { label: "Borrow recorded", value: `${s.borrow_recorded} of ${s.signals}`, note: "from IBKR" },
   ];
   const aside = page.rows.filter((r) => r.set_aside);
   const shown = page.rows.filter((r) =>
@@ -185,6 +212,9 @@ export function LedgerView({ name }: { name: string }) {
                 { header: "status", value: (r) => r.status },
                 { header: "set_aside", value: (r) => r.set_aside },
                 { header: "borrow", value: (r) => r.borrow },
+                { header: "ask", value: (r) => r.ask },
+                { header: "ask_cost", value: (r) => r.ask_cost },
+                { header: "opening_cross", value: (r) => r.cross },
               ]}
             />
           </div>
@@ -193,7 +223,12 @@ export function LedgerView({ name }: { name: string }) {
         <div className="-mx-5 overflow-x-auto">
           <DataTable columns={columns(page)} rows={sortRows(shown, sort, value)} rowKey={(r) => `${r.day}-${r.symbol}`} sort={sort} onSort={onSort} minWidth={1000} empty="No signal here yet." />
         </div>
-        {page.side === "short" && <Note>Record what IBKR showed for each signal with --borrow SYMBOL="yes, 0.3%" on the ledger's command. A thin minute traded under $5,000, so its low is a doubtful fill.</Note>}
+        {evening(page) && page.side === "long" && (
+          <Note>
+            The rule buys at the next minute's high. The ask at the reading is what an order sent then would have paid; the fill check (FILLS.md) found it +0.76% over the rule's price on average. Without an opening cross, the sale at the open is in the continuous market.
+          </Note>
+        )}
+        {evening(page) && page.side === "short" && <Note>Record what IBKR showed for each signal with --borrow SYMBOL="yes, 0.3%" on the ledger's command. A thin minute traded under $5,000, so its low is a doubtful fill.</Note>}
         {aside.length > 0 && show === "aside" && (
           <Note>
             Signals on index days, when 5% or more of stocks traded in large pieces: kept apart from the rule. {s.set_aside_closed} closed, {pct(s.set_aside_mean)} a trade.

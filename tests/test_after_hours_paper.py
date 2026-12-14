@@ -589,3 +589,85 @@ def test_tool_records_a_long_signal_from_the_forward_start_only(monkeypatch, tmp
     page = ahp.report(state)
     assert "Signals: 0 (0 closed, 0 waiting)." in page
     assert "## The long side" in page and "| 2026-12-15 | UPCO | $800M | +9.0% | $22.00 |" in page
+
+
+def ns(day, minute, seconds=0):
+    from kinn.data.quotes import minute_ns
+
+    return minute_ns(day, minute) + seconds * 1_000_000_000
+
+
+def test_the_ask_at_the_reading_is_the_last_two_sided_quote_before_it():
+    day = date(2026, 12, 15)
+    rows = [  # out of order, as a desc request returns them
+        {"sip_timestamp": ns(day, 1000, 5), "bid_price": 22.5, "ask_price": 22.6, "ask_size": 900},
+        {"sip_timestamp": ns(day, 999, 30), "bid_price": 21.9, "ask_price": 22.3, "ask_size": 50},
+        {"sip_timestamp": ns(day, 999, 50), "bid_price": 22.4, "ask_price": 22.2, "ask_size": 9},
+        {"sip_timestamp": ns(day, 999, 55), "bid_price": 0, "ask_price": 22.1, "ask_size": 9},
+    ]
+    out = ahp.entry_quote(rows, ns(day, 1000), paid=22.0)
+    # the crossed (22.4/22.2) and one-sided quotes are skipped; the one after the reading too
+    assert out["ask"] == 22.3 and out["bid"] == 21.9 and out["quote_checked"]
+    assert out["ask_cost"] == pytest.approx(22.3 / 22.0 - 1)
+    assert out["deep"] is False  # 50 shares at $22.30 is $1,115, under the $2,000 position
+    assert out["spread"] == pytest.approx(0.4 / 22.1)
+    none = ahp.entry_quote([], ns(day, 1000), paid=22.0)
+    assert none["ask"] is None and none["ask_cost"] is None and none["quote_checked"]
+
+
+def test_the_opening_cross_is_the_largest_print_with_an_opening_condition():
+    trades = [
+        {"price": 23.0, "size": 100, "conditions": [12]},
+        {"price": 23.1, "size": 5000, "conditions": [17]},
+        {"price": 23.2, "size": 40, "conditions": [25, 37]},
+    ]
+    assert ahp.opening_cross(trades) == 23.1
+    assert ahp.opening_cross([{"price": 23.0, "size": 9e5, "conditions": [12]}]) is None
+    assert ahp.opening_cross([]) is None
+
+
+def test_settle_long_at_the_ask_beside_the_rule():
+    out = ahp.settle_long(22.0, 23.1, 5e6, ask=22.3)
+    assert out["net_ask"] == pytest.approx(
+        23.1 / 22.3 - 1 - 0.0010 - 2 * max(0.000175, 0.0035 / 22.3)
+    )
+    assert out["net_ask"] < out["net"]
+    assert ahp.settle_long(22.0, 23.1, 5e6)["net_ask"] is None
+
+
+def test_tool_reads_the_ask_the_open_and_the_cross_of_a_long(monkeypatch):
+    tool = load_tool()
+    day, nxt = date(2026, 12, 15), date(2026, 12, 16)
+    asked = []
+
+    def massive(route, key, **query):
+        asked.append(route)
+        if route.startswith("/v3/quotes/"):
+            assert query["timestamp.lte"] == ns(day, 1000)
+            return {"results": [{"sip_timestamp": ns(day, 999), "bid_price": 21.9,
+                                 "ask_price": 22.3, "ask_size": 500}]}  # fmt: skip
+        if route.startswith("/v3/trades/"):
+            return {"results": [{"price": 23.05, "size": 800, "conditions": [17]}]}
+        if "/range/1/day/" in route:
+            return {"results": [{"o": 23.0, "t": ms(nxt, 570)}]}
+        raise AssertionError(route)
+
+    monkeypatch.setattr(tool.tool, "massive", massive)
+    s = {"day": day.isoformat(), "symbol": "UPCO", "side": "long", "adv": 1e6,
+         "reading_minute": 1000, "entry_high": 22.0, "net": None}  # fmt: skip
+    early = datetime(2026, 12, 16, 9, 31, tzinfo=ahp.NEW_YORK)
+    tool.settle_long(s, "key", early)
+    assert s["ask"] == 22.3 and s["exit_day"] == "2026-12-16" and s["net_ask"] is not None
+    assert "cross" not in s  # 09:31 is too early to read the open's trades
+    tool.settle_long(s, "key", datetime(2026, 12, 16, 9, 40, tzinfo=ahp.NEW_YORK))
+    assert s["cross"] is True and s["cross_price"] == 23.05
+    before = len(asked)
+    tool.settle_long(s, "key", datetime(2026, 12, 17, 9, 40, tzinfo=ahp.NEW_YORK))
+    assert len(asked) == before  # everything found is kept; nothing is asked again
+    state = ahp.new_state()
+    ahp.record(state, day, [{**s, "market_cap": 8e8, "reaction": 0.09, "entry_dollars": 9e3,
+                             "cik": 1, "accepted": "16:05"}], [], filers=1)  # fmt: skip
+    page = ahp.report(state)
+    assert "Quoted at the reading: 1 of 1; the ask was +1.36% over the rule's price" in page
+    assert "An opening cross the next morning: 1 of 1" in page
+    assert "| $22.00 | $22.30 (+1.4%) | no | $23.00 | yes |" in page

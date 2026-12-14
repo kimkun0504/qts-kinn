@@ -82,3 +82,35 @@ def test_big_prints_sets_index_day_signals_apart(tmp_path, monkeypatch):
     assert notes["2026-10-21"]["note"].startswith("index day")
     assert notes["2026-10-20"]["looked_at"] == 3 and notes["2026-10-20"]["signals"] == 2
     assert page["curve"] == [{"day": "2026-11-18", "symbol": "AAA", "total": 180.0}]
+
+
+def test_the_long_side_has_its_own_ledger_from_its_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("KINN_PAPER_DIR", str(tmp_path / "paper"))
+    runs = tmp_path / "runs"
+    state = ahp.new_state()
+    ahp.record(state, date(2026, 12, 11), [after_hours_signal("2026-12-11", "SSS", 0.04, None)],
+               [], filers=500)  # fmt: skip
+    write(ahp.paper_dir(runs), state)
+    assert [h["name"] for h in ledgers.ledgers(runs)] == ["after_hours"]  # not begun yet
+    long = {"day": "2026-12-15", "cik": 2, "symbol": "UPCO", "side": "long", "accepted": "16:05",
+            "market_cap": 8e8, "adv": 1e6, "reaction": 0.09, "entry": 21.5, "entry_high": 22.0,
+            "entry_dollars": 9e3, "next_open": 23.0, "exit_day": "2026-12-16", "gross": 0.045,
+            "net": 0.04, "net_ask": 0.027, "ask": 22.3, "ask_cost": 0.0136,
+            "quote_checked": True, "cross": False}  # fmt: skip
+    unquoted = {**long, "symbol": "NOQ", "cik": 3, "ask": None, "ask_cost": None, "net_ask": None,
+                "cross": None}  # fmt: skip
+    ahp.record(state, date(2026, 12, 15), [long, unquoted], [], filers=600)
+    (ahp.paper_dir(runs) / "state.json").write_text(json.dumps(state))
+    assert [h["name"] for h in ledgers.ledgers(runs)] == ["after_hours", "after_hours_long"]
+    short = ledgers.ledger(runs, "after_hours")
+    assert [r["symbol"] for r in short["rows"]] == ["SSS"]  # the longs are not the short's
+    assert {e["day"]: e["signals"] for e in short["evening_rows"]}["2026-12-15"] == 0
+    page = ledgers.ledger(runs, "after_hours_long")
+    assert page["side"] == "long" and page["layout"] == "evening"
+    upco = next(r for r in page["rows"] if r["symbol"] == "UPCO")
+    assert upco["entry"] == 22.0 and upco["alternative"] == 0.027 and upco["exit"] == 23.0
+    assert upco["quoted"] is True and upco["cross"] is False
+    s = page["summary"]
+    assert s["signals"] == 2 and s["quoted"] == 1 and s["quote_checked"] == 2
+    assert s["ask_cost"] == 0.0136 and s["cross"] == 0 and s["cross_checked"] == 1
+    assert {e["day"]: e["signals"] for e in page["evening_rows"]}["2026-12-15"] == 2

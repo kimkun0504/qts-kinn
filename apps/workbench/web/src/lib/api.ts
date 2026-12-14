@@ -507,6 +507,12 @@ export interface LedgerSummary {
   set_aside_closed: number;
   set_aside_mean: number | null;
   borrow_recorded: number;
+  /** The after-hours long's fills: quotes found at the reading, their cost, opening crosses. */
+  quoted?: number;
+  quote_checked?: number;
+  ask_cost?: number | null;
+  cross?: number;
+  cross_checked?: number;
 }
 
 export interface LedgerHead {
@@ -515,6 +521,8 @@ export interface LedgerHead {
   title: string;
   strategy: string;
   side: "long" | "short";
+  /** "evening": read after results (the after-hours ledgers); "daily": read each session. */
+  layout?: "evening" | "daily";
   rule: string;
   alternative: string;
   benchmark: string | null;
@@ -548,6 +556,10 @@ export interface LedgerRow {
   footprint?: number | null;
   volume_ratio?: number | null;
   stopped?: boolean;
+  ask?: number | null;
+  ask_cost?: number | null;
+  quoted?: boolean | null;
+  cross?: boolean | null;
 }
 
 export interface LedgerEvening {

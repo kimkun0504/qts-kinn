@@ -42,3 +42,21 @@ No parameter is changed during the forward test. Signals are never removed after
 
 Long signals are recorded for evenings from 2026-12-14 on, never earlier ones. Evenings the
 short ledger read before then are not re-read for the long side.
+
+## Addition, 2026-12-14: the fills beside the rule
+
+Written the same day, after the tick check ([FILLS.md](FILLS.md)) and before the first long
+evening was read. The rule and the bars above are unchanged. Beside every long signal the
+ledger now also records what the tick check measured:
+
+- **The ask at the reading:** the last two-sided national quote at or before the reading
+  minute (Massive's quotes), its size, and its cost over the price the rule assumes (the next
+  minute's high). The tick sample put that cost at +0.76% on average.
+- **Bought at the ask:** the same trade with the ask as its price, after the same costs.
+- **An opening cross the next morning:** whether the open had an opening print (conditions 17
+  or 25) between 09:25 and 09:35. The sample found one on 88.5% of mornings; without one the
+  sale at the open is in the continuous market, at a cost not charged here.
+
+At the reading the ledger reports both means. The bars are judged on the rule as written; the
+owner decides with the figure at the ask beside it, since that is the price an order would
+have paid.

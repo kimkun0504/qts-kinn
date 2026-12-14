@@ -15,7 +15,10 @@ before today) it:
 4. applies the rule of strategies/after_hours ("short mid down15 open") and records each
    signal; later runs fill in the next open and the result. From the evening of 2026-12-14 it
    also records the long side of strategies/after_hours/PAPER.md (up 5% to 15%, bought at the
-   minute's high, sold at the next open), in its own section of the report.
+   minute's high, sold at the next open), in its own section of the report, with its fills as
+   strategies/after_hours/FILLS.md measured them: the national ask at the reading (what an
+   order sent then would have paid, from Massive's quotes) and whether the next open had an
+   opening cross (from its trades of 09:25 to 09:35).
 
 It asks the SEC at most four times a second and reads each company once a run. The SEC also
 answers HTTP 403 for a file it does not have (the index of a holiday), so after a 403 the tool
@@ -55,6 +58,7 @@ from zoneinfo import ZoneInfo
 
 from kinn import after_hours_paper as ahp
 from kinn.core.settings import load_settings
+from kinn.data.quotes import minute_ns
 
 # The earnings ledger's tool holds the key handling and the guarded requests; used as is.
 _spec = importlib.util.spec_from_file_location(
@@ -329,6 +333,48 @@ def price_at_1530(symbol: str, day: date, key: str) -> float | None:
     return ahp.price_at(ahp.minute_bars(results, day), 930)
 
 
+def quotes_before(symbol: str, day: date, minute: int, key: str) -> list[dict]:
+    """The national quotes of the ten minutes up to ``minute`` of ``day`` (the reading)."""
+    query = {"timestamp.gte": minute_ns(day, minute - 10), "timestamp.lte": minute_ns(day, minute),
+             "order": "desc", "sort": "timestamp", "limit": "50000"}  # fmt: skip
+    found = tool.massive(f"/v3/quotes/{urllib.parse.quote(symbol)}", key, **query)
+    return found.get("results") or []
+
+
+def opening_trades(symbol: str, day: date, key: str) -> list[dict]:
+    """The trades of 09:25 to 09:35 on ``day``, where the opening cross prints. An open later
+    than that counts as no cross: the sale at the open had no auction to go into."""
+    query = {"timestamp.gte": minute_ns(day, 565), "timestamp.lt": minute_ns(day, 575),
+             "order": "asc", "sort": "timestamp", "limit": "50000"}  # fmt: skip
+    found = tool.massive(f"/v3/trades/{urllib.parse.quote(symbol)}", key, **query)
+    return found.get("results") or []
+
+
+def settle_long(s: dict, key: str, now: datetime) -> None:
+    """A long signal: the ask at its reading, its sale at the next open, and whether that open
+    had an opening cross. Each step is kept once found; a step that cannot be read yet is
+    tried again on the next run."""
+    day = date.fromisoformat(s["day"])
+    if not s.get("quote_checked"):
+        rows = quotes_before(s["symbol"], day, s["reading_minute"], key)
+        s.update(ahp.entry_quote(rows, minute_ns(day, s["reading_minute"]), s["entry_high"]))
+    if (
+        s.get("net") is None
+        or s.get("exit_day") is None
+        or (s.get("ask") and s.get("net_ask") is None)
+    ):
+        found = next_session(s["symbol"], day, key)
+        if not found:
+            return
+        when, opened = found
+        s.update(ahp.settle_long(s["entry_high"], opened, s["adv"], s.get("ask")))
+        s["exit_day"] = when.isoformat()
+    when = date.fromisoformat(s["exit_day"])
+    if s.get("cross") is None and (now.date(), now.hour * 60 + now.minute) > (when, 575):
+        price = ahp.opening_cross(opening_trades(s["symbol"], when, key))
+        s["cross"], s["cross_price"] = price is not None, price
+
+
 def common_stock(tickers: list[str], day: date, key: str) -> tuple[str, dict]:
     """The first of a company's tickers that the vendor calls common stock (a company can list
     warrants, units or preferred shares beside it), with its details; else the first ticker."""
@@ -490,15 +536,18 @@ def main() -> None:
                     print(f"{day}: stopped ({error}); the next run reads it again", flush=True)
                 ahp.save(folder, state)
         for s in state["signals"]:
-            if s.get("net") is not None and (ahp.is_long(s) or s.get("net_1530") is not None):
+            if ahp.is_long(s):
+                try:
+                    settle_long(s, key, now)
+                except tool.FetchError as error:
+                    print(f"  {s['symbol']}: fills not read yet ({error})", flush=True)
+                continue
+            if s.get("net") is not None and s.get("net_1530") is not None:
                 continue
             found = next_session(s["symbol"], date.fromisoformat(s["day"]), key)
             if not found:
                 continue
             when, opened = found
-            if ahp.is_long(s):
-                s.update(ahp.settle_long(s["entry_high"], opened, s["adv"]))
-                continue
             if s.get("net") is None:
                 s.update(ahp.settle(s["entry"], opened, s["adv"]))
             if s.get("net_1530") is None and (now.date(), now.hour * 60 + now.minute) > (when, 932):

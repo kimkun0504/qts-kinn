@@ -10,7 +10,7 @@ import { RunsTable } from "../components/RunsTable";
 import { Card, Note, Stat } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/EmptyState";
 import { VerdictBadge } from "../components/ui/VerdictBadge";
-import { api, type Evidence, type Period, type RunRow, type StrategyPageData, type StudyRow, type Trade } from "../lib/api";
+import { api, type Evidence, type Period, type RunRow, type StrategyPageData, type StudyRow, type Trade, type LedgerHead } from "../lib/api";
 import { day, dollars, int, money, num, pct, plainPct } from "../lib/format";
 import { byYear, timeline } from "../lib/series";
 import { useLoad } from "../lib/useLoad";
@@ -27,7 +27,8 @@ interface StrategyPageProps {
 export function StrategyPage({ name, tab, runs, onTab, onBack }: StrategyPageProps) {
   const { data, error } = useLoad(() => api.strategy(name), name);
   const { data: heads } = useLoad(() => api.ledgers().catch(() => []), "strategy-ledgers");
-  const ledger = heads?.find((h) => h.strategy === name) ?? null;
+  const ledgerHeads = heads?.filter((h) => h.strategy === name) ?? [];
+  const ledger = ledgerHeads[0] ?? null;
   if (error) return <EmptyState title="No such strategy">There is no strategy folder called {name} on this branch.</EmptyState>;
   if (!data) return <p className="text-ink-2">Loading the strategy…</p>;
   const record = data.record;
@@ -75,7 +76,7 @@ export function StrategyPage({ name, tab, runs, onTab, onBack }: StrategyPagePro
       </header>
       {active === "results" && <Results data={data} />}
       {active === "trades" && <Trades periods={data.periods.filter((p) => p.run_id)} />}
-      {active === "paper" && (record.paper ? <Paper name={name} /> : ledger ? <LedgerView name={ledger.name} /> : null)}
+      {active === "paper" && (record.paper ? <Paper name={name} /> : ledgerHeads.length ? <Ledgers heads={ledgerHeads} /> : null)}
       {active === "report" && <Documents name={name} />}
       {active === "studies" && <StudiesCard studies={data.studies} trials={data.trials} />}
       {active === "runs" && <StrategyRuns runs={mine} />}
@@ -441,6 +442,32 @@ function Trades({ periods }: { periods: Period[] }) {
         </>
       )}
     </Card>
+  );
+}
+
+/** A strategy with more than one paper ledger (the after-hours short and long) shows each. */
+function Ledgers({ heads }: { heads: LedgerHead[] }) {
+  const [which, setWhich] = useState(heads[0].name);
+  const shown = heads.find((h) => h.name === which) ?? heads[0];
+  return (
+    <>
+      {heads.length > 1 && (
+        <div role="group" aria-label="Ledger" className="flex flex-wrap gap-0.5 self-start rounded-lg bg-raised p-[3px]">
+          {heads.map((h) => (
+            <button
+              key={h.name}
+              type="button"
+              aria-pressed={h.name === shown.name}
+              onClick={() => setWhich(h.name)}
+              className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${h.name === shown.name ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"}`}
+            >
+              {h.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <LedgerView key={shown.name} name={shown.name} />
+    </>
   );
 }
 

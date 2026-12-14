@@ -35,13 +35,28 @@ const page: LedgerPage = {
   ],
 };
 
+const longPage: LedgerPage = {
+  ...page,
+  name: "after_hours_long",
+  title: "After-hours long",
+  side: "long",
+  layout: "evening",
+  rule: "Bought after a 5% to 15% rise after hours.",
+  alternative: "Bought at the ask",
+  summary: { ...page.summary, signals: 2, closed: 1, open: 1, quoted: 1, quote_checked: 2, ask_cost: 0.0136, cross: 0, cross_checked: 1 },
+  rows: [
+    { day: "2026-12-16", symbol: "NOQ", market_cap: 6e8, entry_day: "2026-12-16", entry: 15.0, exit_day: null, exit: null, gross: null, net: null, alternative: null, benchmark: null, status: "open", set_aside: false, move: 0.07, accepted: "16:10", thin: true, ask: null, ask_cost: null, quoted: false, cross: null },
+    { day: "2026-12-15", symbol: "UPCO", market_cap: 8e8, entry_day: "2026-12-15", entry: 22.0, exit_day: "2026-12-16", exit: 23.0, gross: 0.045, net: 0.04, alternative: 0.027, benchmark: null, status: "closed", set_aside: false, move: 0.09, accepted: "16:05", thin: false, ask: 22.3, ask_cost: 0.0136, quoted: true, cross: false },
+  ],
+};
+
 const board = { rows: [], others: [], waiting: [], counts: {} } as unknown as Board;
 
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      const body = url === "/api/ledgers" ? [page] : url === "/api/ledgers/after_hours" ? page : null;
+      const body = url === "/api/ledgers" ? [page, longPage] : url === "/api/ledgers/after_hours" ? page : url === "/api/ledgers/after_hours_long" ? longPage : null;
       return { ok: body !== null, status: body ? 200 : 404, json: async () => body } as Response;
     }),
   );
@@ -68,5 +83,15 @@ describe("the paper page", () => {
     expect(order()).toEqual(["RCAT", "BV"]);
     fireEvent.click(screen.getByRole("button", { name: /After costs/ }));
     expect(order()).toEqual(["BV", "RCAT"]);
+  });
+
+  it("shows the after-hours long with the ask at the reading and the opening cross", async () => {
+    render(<PaperPage board={board} name="after_hours_long" onOpen={() => {}} />);
+    await waitFor(() => expect(screen.getByText("Bought after a 5% to 15% rise after hours.")).toBeTruthy());
+    expect(screen.getByText("$22.30 (+1.4%)")).toBeTruthy();
+    expect(screen.getByText("no quote")).toBeTruthy();
+    expect(screen.getByText("Ask over the rule's price")).toBeTruthy();
+    expect(screen.getByText("0 of 1 opened with a cross")).toBeTruthy();
+    expect(screen.queryByText(/--borrow/)).toBeNull();
   });
 });
