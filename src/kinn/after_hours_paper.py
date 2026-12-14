@@ -49,6 +49,23 @@ class MinuteBar:
     volume: float
 
 
+def early_close(day: date) -> bool:
+    """Whether NYSE closes at 13:00 on ``day``: the day before Independence Day, the day after
+    Thanksgiving and Christmas Eve, when each is a weekday session. The rules here read 16:00
+    as the close, so the paper tools skip these sessions rather than read after-hours trades
+    as the regular session's."""
+    if day.weekday() >= 5:
+        return False
+    if (day.month, day.day) == (7, 3) and date(day.year, 7, 4).weekday() < 5:
+        return True
+    if (day.month, day.day) == (12, 24) and date(day.year, 12, 25).weekday() < 5:
+        return True
+    if day.month == 11 and day.weekday() == 4:
+        thursdays = [d for d in range(1, 31) if date(day.year, 11, d).weekday() == 3]
+        return day.day == thursdays[3] + 1
+    return False
+
+
 def minute_bars(results: list[dict] | None, day: date) -> list[MinuteBar]:
     """The vendor's minute aggregates (``t`` in milliseconds since the epoch) for ``day``, in
     New York minutes, sorted. Bars of other days and broken bars are dropped."""

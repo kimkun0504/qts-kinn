@@ -6,7 +6,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Panel, PanelNote } from "../components/ui/Panel";
 import { StatStrip } from "../components/ui/StatStrip";
 import { PHASE } from "../components/Verdict";
-import type { BookMetrics, Manifest, Metrics, Phase, RunDetail as Detail, Study, Targets, Three, TickGroup, TickStudy } from "../lib/api";
+import type { BookMetrics, LeadVerdict, Manifest, Metrics, Phase, RunDetail as Detail, Study, Targets, Three, TickGroup, TickStudy } from "../lib/api";
 import { DASHES, SERIES } from "../lib/colors";
 import { int, interval, money, num, pct, plainPct } from "../lib/format";
 import { useRun } from "../lib/useRun";
@@ -49,6 +49,7 @@ export function RunDetail({ runId }: { runId: string | null }) {
   );
 }
 
+/** One side of a lead run's measure. A run with no trades writes only ``trades: 0``. */
 interface LeadSide {
   trades: number;
   mean_return: number | null;
@@ -58,8 +59,8 @@ interface LeadSide {
   wins: number | null;
   worst: number | null;
   best: number | null;
-  years_positive: number;
-  years: { from: string; to: string; trades: number; mean: number | null }[];
+  years_positive?: number;
+  years?: { from: string; to: string; trades: number; mean: number | null }[];
 }
 
 interface LeadMetrics {
@@ -67,7 +68,8 @@ interface LeadMetrics {
   slippage_1x: LeadSide;
   slippage_2x: LeadSide;
   bar?: { trades?: number; mean?: number; weekly_t?: number; years_positive?: number };
-  verdict?: string;
+  verdict?: LeadVerdict;
+  fragile?: boolean;
   meets_0017_target?: boolean;
 }
 
@@ -86,11 +88,12 @@ function LeadView({ detail, metrics: m }: { detail: Detail; metrics: LeadMetrics
       key: "years",
       label: "Twelve-month windows positive",
       need: bar.years_positive != null ? `${bar.years_positive} of ${windows.length}` : "—",
-      value: `${a.years_positive} of ${windows.length}`,
-      met: bar.years_positive == null ? null : a.years_positive >= bar.years_positive,
+      value: `${a.years_positive ?? 0} of ${windows.length}`,
+      met: bar.years_positive == null ? null : (a.years_positive ?? 0) >= bar.years_positive,
     },
   ];
-  const verdict = m.verdict === "pass" ? "Passed" : m.verdict === "fail" ? "Failed" : (m.verdict ?? "—");
+  const verdict = m.verdict === "pass" ? (m.fragile ? "Passed, fragile" : "Passed") : m.verdict === "fail" ? "Failed" : m.verdict === "too thin" ? "Too few trades" : "—";
+  const target = m.meets_0017_target == null ? "nothing to measure at 2×" : m.meets_0017_target ? "and clears +1.0% at 2×" : "under +1.0% at 2×";
   return (
     <>
       <StatStrip
@@ -100,7 +103,7 @@ function LeadView({ detail, metrics: m }: { detail: Detail; metrics: LeadMetrics
           { label: "Weekly t", value: num(a.weekly_t), note: `${int(a.weeks)} weeks` },
           { label: "Trades", value: int(a.trades), note: `${plainPct(a.wins, 0)} won` },
           { label: "Best trade", value: pct(a.best, 1), note: `worst ${pct(a.worst, 1)}` },
-          { label: "Against the bar", value: verdict, note: m.meets_0017_target ? "and clears +1.0% at 2×" : "under +1.0% at 2×" },
+          { label: "Against the bar", value: verdict, note: m.fragile ? "loses money at 2× slippage" : target },
         ]}
       />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(400px,1fr)]">

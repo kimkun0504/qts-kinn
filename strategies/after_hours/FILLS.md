@@ -101,3 +101,15 @@ with the market overnight (correlation 0.19 with SPY's same night, beta 1.4): it
 
 The holdout's three years (+1.23% a trade re-priced) are the best stretch of its record, not a
 typical one. The paper ledger is the test of which of the two the next years look like.
+
+## A note on the rule's base price (staff review, 2026-12-14)
+
+The rule's reaction and its return are measured from `base`, the close of the last minute bar
+at or before 16:00. The 16:00 bar runs 16:00:00 to 16:00:59, so it can hold after-hours prints
+as well as the closing cross: on the pre-seal history run (2,170 trades) `base` differs from
+the official close by more than 0.5% on 11.6% of trades and by more than 2% on 4.0%. Anchoring
+the same trades on the official close instead gives +0.742% a trade against +0.709% as booked,
+so the shortcut does not flatter the result. The research, the frozen lead rule and the holdout
+all use `base`, so it is left as it is: changing it is a new rule and a new trial. The paper
+ledger measures the trade from the price it paid (`next_open / entry`), which does not depend
+on `base` for its return, only for which signals qualify.

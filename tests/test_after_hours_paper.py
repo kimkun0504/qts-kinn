@@ -671,3 +671,16 @@ def test_tool_reads_the_ask_the_open_and_the_cross_of_a_long(monkeypatch):
     assert "Quoted at the reading: 1 of 1; the ask was +1.36% over the rule's price" in page
     assert "An opening cross the next morning: 1 of 1" in page
     assert "| $22.00 | $22.30 (+1.4%) | no | $23.00 | yes |" in page
+
+
+def test_early_closes_are_the_three_nyse_half_days():
+    from datetime import date as d
+
+    from kinn.after_hours_paper import early_close
+
+    assert early_close(d(2026, 12, 24))  # a Thursday
+    assert early_close(d(2026, 11, 27))  # the day after Thanksgiving (26 November)
+    assert early_close(d(2025, 7, 3))  # 4 July a Friday
+    assert not early_close(d(2026, 7, 3))  # 4 July a Saturday: the 3rd is the holiday itself
+    assert not early_close(d(2027, 12, 24))  # a Friday, the observed Christmas holiday
+    assert not early_close(d(2026, 12, 23)) and not early_close(d(2026, 11, 26))

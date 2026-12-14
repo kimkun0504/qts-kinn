@@ -163,6 +163,8 @@ def main() -> None:
                     f"on {pfp.START}; today's session can be read after 16:30 New York time"
                 )
             raise SystemExit(f"the forward test reads no session before {pfp.START}")
+        if last > tool.latest_finished_session():
+            raise SystemExit(f"{last} has not finished; it can be read after 16:30 New York time")
         done = set() if args.redo else set(state["sessions"])
         day = first
         while day <= last:

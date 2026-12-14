@@ -212,10 +212,14 @@ def main() -> None:
                 f"{cbp.START}; today's session can be read after 16:30 New York time"
             )
         raise SystemExit(f"the forward test reads no session before {cbp.START}")
+    if last > tool.latest_finished_session():
+        raise SystemExit(f"{last} has not finished; it can be read after 16:30 New York time")
     done = set() if args.redo else set(state["sessions"])
     day = first
     while day <= last:
-        if day.weekday() < 5 and day.isoformat() not in done:
+        if day.weekday() < 5 and day.isoformat() not in done and ahp.early_close(day):
+            print(f"{day}: closes at 13:00; the rule reads a 16:00 close, so it is not read")
+        elif day.weekday() < 5 and day.isoformat() not in done:
             try:
                 window = window_to(day, key, folder)
             except SystemExit as stop:

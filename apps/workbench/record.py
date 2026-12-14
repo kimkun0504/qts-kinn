@@ -192,8 +192,8 @@ def _period(runs_dir: Path, manifests: list[dict], strategy: str, spec: dict) ->
     marked = (metrics.get("swing") or {}).get("marked_to_market") or {}
     period = manifest["period"]
     out.update(
-        run_id=manifest["run_id"], start=period["start"], end=period["end"],
-        equity=metrics.get("equity"), months=_months(run_dir),
+        run_id=manifest["run_id"], kind=manifest.get("kind"), start=period["start"],
+        end=period["end"], equity=metrics.get("equity"), months=_months(run_dir),
         stats={
             "trades": metrics.get("trades"),
             "signals": (metrics.get("counts") or {}).get("signals"),
@@ -205,6 +205,8 @@ def _period(runs_dir: Path, manifests: list[dict], strategy: str, spec: dict) ->
             "win_rate": one.get("win_rate", one.get("wins")),  # a lead run: wins is a share
             "median": one.get("median_return", one.get("median")),
             "spread_crossed": (metrics.get("swing") or {}).get("spread_crossed_mean_return"),
+            # a lead run's frozen bar and its verdict on it
+            "verdict": metrics.get("verdict"), "fragile": bool(metrics.get("fragile")),
         },
     )  # fmt: skip
     if spec.get("key") == "holdout" and two and manifest.get("kind") != "lead":
@@ -272,30 +274,63 @@ def _document_label(stem: str) -> str:
     return DOCUMENT_LABELS.get(stem) or stem.replace("_", " ").capitalize()
 
 
+# How each lead rule trades, for its trades table: the side, the column holding the price
+# paid (None when the run does not record it) and where the trade ends.
+LEAD_SHAPES = {
+    "after_hours_long": {"side": "long", "entry": "paid", "exit": "next_open"},
+    "closing_bids": {"side": "long", "entry": None, "exit": "next_open"},
+    "premarket_fade": {"side": "short", "entry": "entry", "exit": "close"},
+}
+
+
+def _lead_shape(run_dir: Path, columns: list[str]) -> dict:
+    """The shape of a lead run's trades, from the rule its manifest names; a run whose rule
+    is not known gets no side, no entry price and no exit rather than a guessed one."""
+    try:
+        manifest = json.loads((run_dir / "manifest.json").read_text())
+    except (OSError, ValueError):
+        manifest = {}
+    rule = ((manifest.get("resolved_config") or {}).get("rule") or {}).get("type")
+    shape = LEAD_SHAPES.get(rule)
+    if shape is None:
+        return {"side": None, "entry": None, "exit": None}
+    if shape["entry"] not in columns:
+        shape = {**shape, "entry": None}
+    return shape
+
+
 def trades(runs_dir: Path, run_id: str) -> dict | None:
-    """A run's trades, newest first (at most ``MAX_TRADES``)."""
+    """A run's trades, newest first (at most ``MAX_TRADES``). None for no such run; a finished
+    run that wrote no trades file (a lead run with no trades) has an empty list."""
     run_dir = runs_dir / run_id
     path = run_dir / "trades.parquet"
-    if run_dir.resolve().parent != runs_dir.resolve() or not path.exists():
+    if run_dir.resolve().parent != runs_dir.resolve() or not run_dir.is_dir():
         return None
+    if not path.exists():
+        if not (run_dir / "metrics.json").exists():
+            return None
+        return {"count": 0, "dollars": None, "side": None, "rows": []}
     columns = ["day", "symbol", "quantity", "entry_price", "exit_price", "notional", "net",
                "net_2x", "exit_reason", "tag"]  # fmt: skip
     table = pq.read_table(path)
     # A lead run records each trade's return, not dollars: no notional, net is a fraction.
     dollars = "notional" in table.column_names
-    keep = [*columns, "paid"] if not dollars else columns
+    shape = {"side": None} if dollars else _lead_shape(run_dir, table.column_names)
+    keep = columns if dollars else [*columns, shape["entry"]] if shape["entry"] else columns
     table = table.select([c for c in keep if c in table.column_names])
     rows = table.to_pylist()
     for row in rows:
         if dollars:
-            row["return"] = row["net"] / row["notional"] if row.get("notional") else None
+            net, notional = row.get("net"), row.get("notional")
+            row["return"] = net / notional if notional and net is not None else None
         else:
             row["return"] = row.pop("net", None)
             row["return_2x"] = row.pop("net_2x", None)
-            row["entry_price"] = row.pop("paid", None)
-            row["exit_reason"] = "next_open"
+            row["entry_price"] = row.pop(shape["entry"], None) if shape["entry"] else None
+            row["exit_reason"] = shape["exit"]
     rows.sort(key=lambda r: (str(r["day"]), r["symbol"]), reverse=True)
-    out = {"count": len(rows), "dollars": dollars, "rows": rows[:MAX_TRADES]}
+    out = {"count": len(rows), "dollars": dollars, "side": shape["side"],
+           "rows": rows[:MAX_TRADES]}  # fmt: skip
     return json.loads(json.dumps(out, default=str))
 
 

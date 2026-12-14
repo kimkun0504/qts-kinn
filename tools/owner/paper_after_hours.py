@@ -521,6 +521,8 @@ def main() -> None:
         key = tool.api_key()
         now = datetime.now(ZoneInfo("America/New_York"))
         last = date.fromisoformat(args.day) if args.day else last_evening(now)
+        if last > last_evening(now):
+            raise SystemExit(f"the evening of {last} is not over; it can be read after 20:00")
         days = [last]
         if args.since:
             days, day = [], date.fromisoformat(args.since)
@@ -529,7 +531,9 @@ def main() -> None:
                     days.append(day)
                 day += timedelta(days=1)
         for day in days:
-            if args.redo or ahp.needs_reading(state, day):
+            if ahp.early_close(day):
+                print(f"{day}: closes at 13:00; the rule reads a 16:00 close, so it is not read")
+            elif args.redo or ahp.needs_reading(state, day):
                 try:
                     read_evening(state, day, now.date(), key, sec, fresh=args.redo)
                 except tool.FetchError as error:

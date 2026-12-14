@@ -10,6 +10,7 @@ import { RunsTable } from "../components/RunsTable";
 import { Card, Note, Stat } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/EmptyState";
 import { VerdictBadge } from "../components/ui/VerdictBadge";
+import { LeadVerdictBadge } from "../components/Verdict";
 import { api, type Evidence, type Period, type RunRow, type StrategyPageData, type StudyRow, type Trade, type LedgerHead } from "../lib/api";
 import { day, dollars, int, money, num, pct, plainPct } from "../lib/format";
 import { byYear, timeline } from "../lib/series";
@@ -76,8 +77,8 @@ export function StrategyPage({ name, tab, runs, onTab, onBack }: StrategyPagePro
       </header>
       {active === "results" && <Results data={data} />}
       {active === "trades" && <Trades periods={data.periods.filter((p) => p.run_id)} />}
-      {active === "paper" && (record.paper ? <Paper name={name} /> : ledgerHeads.length ? <Ledgers heads={ledgerHeads} /> : null)}
-      {active === "report" && <Documents name={name} />}
+      {active === "paper" && (record.paper ? <Paper name={name} /> : ledgerHeads.length ? <Ledgers key={name} heads={ledgerHeads} /> : null)}
+      {active === "report" && <Documents key={name} name={name} />}
       {active === "studies" && <StudiesCard studies={data.studies} trials={data.trials} />}
       {active === "runs" && <StrategyRuns runs={mine} />}
     </>
@@ -99,21 +100,7 @@ function Results({ data }: { data: StrategyPageData }) {
       {period?.stats && (
         <Card>
           <div className="flex flex-wrap items-center gap-3">
-            <div role="group" aria-label="Period" className="flex flex-wrap gap-0.5 rounded-lg bg-raised p-[3px]">
-              {order.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  aria-pressed={p.key === period.key}
-                  onClick={() => setChosen(p.key)}
-                  className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${
-                    p.key === period.key ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <Choices label="Period" options={order.map((p) => ({ value: p.key, label: p.label }))} value={period.key} onChange={setChosen} />
             <span className="text-[13px] text-ink-3">{period.note ?? `${day(period.start)} to ${day(period.end)}`}</span>
           </div>
           <PeriodStats period={period} />
@@ -164,17 +151,43 @@ function Results({ data }: { data: StrategyPageData }) {
   );
 }
 
+/** The page's own choice between whole views (period, ledger, document): larger than the
+ *  panel-level Segmented, as the period chooser at the top of the page has always been. */
+function Choices<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-0.5 self-start rounded-lg bg-raised p-[3px]">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${
+            o.value === value ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function PeriodStats({ period }: { period: Period }) {
   const s = period.stats;
   if (!s) return null;
-  if (s.total == null && s.sharpe == null) {
+  if (period.kind === "lead") {
     // A lead run measures returns a trade against a frozen bar; it keeps no account.
     return (
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <Stat label="Net a trade" value={pct(s.net)} note={`${pct(s.net_2x)} at double cost`} />
         <Stat label="Weekly t" value={num(s.weekly_t)} note="mean of weekly means over its error" />
         <Stat label="Winners" value={plainPct(s.win_rate)} note={`median ${pct(s.median, 1)}`} />
         <Stat label="Trades" value={int(s.trades)} />
+        <div className="min-w-0">
+          <div className="text-[13px] text-ink-3">Against its bar</div>
+          <div className="pt-1.5">{s.verdict ? <LeadVerdictBadge verdict={s.verdict} fragile={s.fragile} /> : "—"}</div>
+        </div>
       </div>
     );
   }
@@ -325,6 +338,7 @@ const EXITS: Record<string, string> = {
   auction: "Closing auction",
   forced: "Stopped trading",
   next_open: "Next open",
+  close: "Same day's close",
 };
 
 function TradeSummary({ rows, inDollars }: { rows: Trade[]; inDollars: boolean }) {
@@ -371,32 +385,32 @@ function Trades({ periods }: { periods: Period[] }) {
   const [key, setKey] = useState(order[0]?.key ?? "");
   const [all, setAll] = useState(false);
   const period = order.find((p) => p.key === key) ?? order[0];
-  const { data } = useLoad(() => api.trades(period.run_id as string), period.run_id as string);
+  const { data, error } = useLoad(() => api.trades(period.run_id as string), period.run_id as string);
   const rows = data ? (all ? data.rows : data.rows.slice(0, 200)) : [];
+  // A lead run's trades are returns; the date is the day it entered, and a short sells first.
+  const short = data?.side === "short";
+  const entered = data?.dollars === false;
   return (
     <Card
       title={data ? `${int(data.count)} trades, newest first` : "Trades"}
       aside={
-        <div role="group" aria-label="Period" className="flex flex-wrap gap-0.5 rounded-lg bg-raised p-[3px]">
-          {order.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              aria-pressed={p.key === period.key}
-              onClick={() => {
-                setKey(p.key);
-                setAll(false);
-              }}
-              className={`min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${p.key === period.key ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"}`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          label="Period"
+          options={order.map((p) => ({ value: p.key, label: p.label }))}
+          value={period.key}
+          onChange={(k) => {
+            setKey(k);
+            setAll(false);
+          }}
+        />
       }
     >
-      {!data ? (
+      {error ? (
+        <EmptyState title="The trades could not be read">The run behind this period has no trades file, or the Workbench could not reach it. Reload to try again.</EmptyState>
+      ) : !data ? (
         <p className="m-0 text-ink-2">Loading the trades…</p>
+      ) : !data.rows.length ? (
+        <EmptyState title="No trades">The run behind this period took no trades.</EmptyState>
       ) : (
         <>
           <TradeSummary rows={data.rows} inDollars={data.dollars !== false} />
@@ -404,10 +418,10 @@ function Trades({ periods }: { periods: Period[] }) {
             <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
                 <tr className="text-[13px] text-ink-3">
-                  <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">{data.dollars === false ? "Bought" : "Sold"}</th>
+                  <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">{entered ? (short ? "Sold short" : "Bought") : "Sold"}</th>
                   <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">Stock</th>
                   {data.dollars !== false && <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Shares</th>}
-                  <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Bought at</th>
+                  <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">{short ? "Sold at" : "Bought at"}</th>
                   {data.dollars !== false && <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Sold at</th>}
                   <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Return</th>
                   {data.dollars !== false && <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Net</th>}
@@ -452,19 +466,7 @@ function Ledgers({ heads }: { heads: LedgerHead[] }) {
   return (
     <>
       {heads.length > 1 && (
-        <div role="group" aria-label="Ledger" className="flex flex-wrap gap-0.5 self-start rounded-lg bg-raised p-[3px]">
-          {heads.map((h) => (
-            <button
-              key={h.name}
-              type="button"
-              aria-pressed={h.name === shown.name}
-              onClick={() => setWhich(h.name)}
-              className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${h.name === shown.name ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"}`}
-            >
-              {h.title}
-            </button>
-          ))}
-        </div>
+        <Choices label="Ledger" options={heads.map((h) => ({ value: h.name, label: h.title }))} value={shown.name} onChange={setWhich} />
       )}
       <LedgerView key={shown.name} name={shown.name} />
     </>
@@ -536,19 +538,7 @@ function Documents({ name }: { name: string }) {
   return (
     <Card>
       {choices.length > 1 && (
-        <div role="group" aria-label="Document" className="flex flex-wrap gap-0.5 self-start rounded-lg bg-raised p-[3px]">
-          {choices.map((choice) => (
-            <button
-              key={choice.key}
-              type="button"
-              aria-pressed={shown.key === choice.key}
-              onClick={() => setWhich(choice.key)}
-              className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${shown.key === choice.key ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"}`}
-            >
-              {choice.label}
-            </button>
-          ))}
-        </div>
+        <Choices label="Document" options={choices.map((c) => ({ value: c.key, label: c.label }))} value={shown.key} onChange={setWhich} />
       )}
       <Markdown text={shown.text} />
     </Card>
