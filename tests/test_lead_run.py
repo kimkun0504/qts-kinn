@@ -164,3 +164,23 @@ def test_the_holdout_download_keeps_results_8ks_from_the_seal_on(tmp_path):
     kept = list(tool.results(tool.base.extract(archive, tool.base.FORMS, tool.after_seal)))
     assert [r["accession"] for r in kept] == ["a-2", "a-5"]
     assert all(lr.is_results(r) for r in kept)
+
+
+def test_minute_bars_read_a_session_file_without_warnings(tmp_path):
+    import warnings
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = tmp_path / "2024-03-07.parquet"
+    pq.write_table(
+        pa.table({"symbol": ["AAA", "AAA", "BBB", "AAA"], "minute_et": [949, 940, 949, 1000],
+                  "high": [2.0, 1.5, 9.0, 3.0], "low": [1.0, 1.0, 8.0, 2.0],
+                  "close": [1.5, 1.2, 8.5, 2.5], "volume": [10.0, 20.0, 30.0, 40.0]}),
+        path,
+    )  # fmt: skip
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        bars = lr.minute_bars(path, ["AAA"], 900, 965)
+    assert [b.minute for b in bars["AAA"]] == [940, 949] and "BBB" not in bars
+    assert bars["AAA"][1] == ahp.MinuteBar(949, 2.0, 1.0, 1.5, 10.0)

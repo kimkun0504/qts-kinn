@@ -1,6 +1,6 @@
 name: closing_bids
 kind: swing               # research script first; no runner yet
-status: event-study       # one cell met the search bar and failed the weekly t in both tests; a lead; see REPORT.md
+status: retired           # the $2B+ cell failed its one holdout run 2026-12-14 on the weekly t (1.32), as in both tests; see REPORT.md
 engine: intraday
 universe: listed common stock, market value >= $50M, 20-day dollar volume >= $250k, no results due, down in the last ten minutes
 family: closing_bids
@@ -12,9 +12,9 @@ record:
   title: Bids in the closing auction
   idea: Buying a large stock pushed down in the last ten minutes, sold at the next open
   horizon: Overnight
-  verdict: weak
-  label: "Lead, not passed"
-  result: "$2B+ down 2% into the close: +1.3% to +1.5% overnight in all three periods, 16 years of 18; fails the weekly t"
+  verdict: failed_holdout
+  label: "Failed the holdout"
+  result: "$2B+ down 2% into the close: holdout +0.62% a trade, 3 of 3 years, weekly t 1.32; failed again on the t"
   summary: >-
     The owner's small-size idea moved to where there is selling without news. A
     limit-on-close buy order a few percent under the 15:49 price is filled only when a stock
@@ -35,3 +35,4 @@ record:
     - {name: SPY QQQ and IWM after a late sell-off, when: 2026-11-17, trials: 6, result: "No cell clears the bar", verdict: failed}
     - {name: The 2023 check (leads_2023), when: 2026-11-17, trials: 1, result: "+0.56% on 39 fills, median −0.14%", verdict: note}
     - {name: The stock pushed down alone, when: 2026-11-17, trials: 3, result: "Hedged: +1.4% in 2010 to 2017, +0.6% in the other periods, 16 years of 18 positive; t too low", verdict: lead}
+    - {name: The $2B+ cell on the holdout, when: 2026-12-14, trials: 1, result: "+0.62% a trade on 571, 3 of 3 years, weekly t 1.32", verdict: failed}

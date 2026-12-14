@@ -1,5 +1,35 @@
 # Closing bids: a large stock pushed down into the close comes back by the morning, but not steadily enough to pass
 
+**Verdict on the holdout (2026-12-14): failed; retired as a historical rule.** The $2B+ cell
+made +0.62% a trade after costs on 571 fills and was positive in all three holdout years, and
+failed the weekly t again (1.32 against 2.5), as it did in both research tests. The bar was
+frozen in [HOLDOUT.md](HOLDOUT.md) before the holdout was read.
+
+## The holdout (2026-12-14, run by the owner)
+
+Run `20261214T145402Z_human_closing_bids_39892641`, config `holdout`, 2023-11-09 to
+2026-11-05, unsealed, code at 5ac4892. The rehearsal on 2018 to 2022 with the same code
+reproduced the research exactly (1,521 fills, +1.35%, t 1.37, every year the same).
+
+| | Holdout | Bar |
+|---|---|---|
+| Fills | 571 | 50 or more |
+| After costs, a trade | +0.62% (median +0.27%) | +0.5% |
+| Weekly t | **1.32** | 2.5 |
+| Years positive | 3 of 3 (+0.34%, +0.72%, +0.64%) | 2 of 3 |
+| At 2x the allowance | +0.55% | (reported) |
+| Worst trade | −24.5% | |
+
+- **The same failure, a fourth time.** The mean has been positive in every period read
+  (search, both tests, the holdout), and the weekly t has failed outside the search years
+  every time: the fills come in a few weeks of heavy selling (352 of the 571 are in the last
+  year), and week to week the result cannot be told from luck.
+- By the rule set beforehand it is retired. The paper ledger may keep recording it, as a
+  record only. A hedged or calmer-days variant would be a new rule with no clean data left
+  to test it on.
+
+## The research, to 17 November
+
 **Verdict: not passed; a lead.** 29 cells and 2 test runs, 31 trials. One cell met the search
 bar and failed the weekly t in both tests. The holdout is untouched.
 

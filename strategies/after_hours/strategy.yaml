@@ -1,6 +1,6 @@
 name: after_hours
 kind: swing               # research script first; no runner yet
-status: event-study       # nothing passed both tests in 105 trials; three leads in REPORT.md
+status: holdout-passed     # the long side ($300M-$2B, up 5% to 15%, to the next open) passed its one holdout run 2026-12-14; fills not yet confirmed; see REPORT.md
 engine: intraday
 universe: listed common stock, market value >= $50M, 20-day dollar volume >= $250k, traded outside regular hours after results
 family: after_hours
@@ -12,9 +12,9 @@ record:
   title: Trading after hours on results
   idea: Trading the after-hours reaction to results
   horizon: Overnight to 15 sessions
-  verdict: weak
-  label: "Leads, not passed"
-  result: "Short after a 15% fall after hours ($300M to $2B): positive in all 10 test years and +6.7% a trade in 2023; not passed"
+  verdict: passed_holdout
+  label: "Long side passed the holdout"
+  result: "Long side, $300M to $2B up 5% to 15% after hours: holdout +1.99% a trade, t 3.53, 3 of 3 years"
   summary: >-
     The owner's idea. Half an hour after results released after the close, trade in
     after-hours at the worst price of the minute: buy a rise, or sell short a fall, and close
@@ -51,3 +51,4 @@ record:
     - {name: Harsher fills for the short, when: 2026-11-17, trials: 2, result: "Thin minutes do not matter; the worst of five minutes leaves 0.7% in 2018 to 2022", verdict: note}
     - {name: The 2023 check (leads_2023), when: 2026-11-17, trials: 2, result: "Short +6.66% on 44 trades; the large-company long −0.85% (contradicted)", verdict: lead}
     - {name: The large-company cell hedged with SPY, when: 2026-11-17, trials: 2, result: "1.08% a trade, seven years of eight, weekly t 2.80: under the search bar", verdict: failed}
+    - {name: The long side on the holdout, when: 2026-12-14, trials: 1, result: "+1.99% a trade on 522, weekly t 3.53, all three years positive; +1.91% at 2x", verdict: passed}

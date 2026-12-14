@@ -164,7 +164,7 @@ def panel_days(store: DataStore, first: date, last: date, where: str) -> dict[da
     con = duckdb.connect()
     try:
         con.register("panel", table)
-        rows = con.execute(
+        rows = con.sql(
             f"""with p as (
                     select *, lead(open) over w as open_next,
                            lead(prev_close) over w as prev_close_next,
@@ -176,7 +176,7 @@ def panel_days(store: DataStore, first: date, last: date, where: str) -> dict[da
                 select * from p where date between ? and ? and ({where})
                 qualify row_number() over (partition by symbol, date order by adv desc) = 1
                 order by date, symbol""",
-            [first, last],
+            params=[first, last],
         ).to_arrow_table()
     finally:
         con.close()
@@ -200,11 +200,11 @@ def minute_bars(
         return {}
     con = duckdb.connect()
     try:
-        table = con.execute(
+        table = con.sql(
             f"""select symbol, minute_et, high, low, close, volume from '{path}'
                 where symbol in (select unnest(?)) and minute_et between ? and ?
                 order by symbol, minute_et""",
-            [symbols, first, last],
+            params=[symbols, first, last],
         ).to_arrow_table()
     finally:
         con.close()
