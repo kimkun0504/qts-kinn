@@ -1,0 +1,5 @@
+# The same rule on 2018-2022 (research test years, already read): the rehearsal, run --scratch.
+# It must reproduce the research (382 trades, +6.27% a trade, weekly t 3.92) before the holdout run.
+period: {start: 2018-01-02, end: 2022-12-30}
+rule: {type: premarket_fade, move: 0.50, cap_min: 50000000, cap_max: 300000000, min_dollars: 50000, min_price: 1.0}
+bar: {trades: 50, mean: 0.005, weekly_t: 2.5, years_positive: 2}

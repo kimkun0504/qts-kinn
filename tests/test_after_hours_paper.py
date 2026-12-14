@@ -231,7 +231,7 @@ def test_tool_finds_a_signal_from_fetched_answers(monkeypatch):
         if "/minute/" in route:
             return {"results": bars}
         if "/range/1/day/" in route:
-            return {"results": [{"vw": 20.0, "v": 100_000, "o": 15.0}] * 20}
+            return {"results": [{"c": 20.0, "v": 100_000, "o": 15.0}] * 20}
         if "ABCDW" in route:
             return {"results": {"type": "WARRANT"}}
         return {"results": {"type": "CS", "market_cap": 8e8}}
@@ -529,3 +529,190 @@ def test_massive_failures_leave_the_filer_to_be_read_again(monkeypatch):
         [],
         [],
     )
+
+
+def long_read(reaction):
+    return {"base": 20.0, "reading_minute": 1000, "reaction": reaction, "traded": 80_000.0,
+            "entry": 21.5, "entry_minute": 1001, "entry_high": 22.0,
+            "entry_dollars": 9000.0}  # fmt: skip
+
+
+def test_long_signal_bounds_and_the_forward_start():
+    day = date(2026, 12, 15)
+    assert ahp.is_long_signal(long_read(0.05), 8e8, 1e6, day) == (True, "long signal")
+    assert ahp.is_long_signal(long_read(0.1499), 8e8, 1e6, day)[0]
+    assert not ahp.is_long_signal(long_read(0.15), 8e8, 1e6, day)[0]
+    assert not ahp.is_long_signal(long_read(0.0499), 8e8, 1e6, day)[0]
+    assert "market value" in ahp.is_long_signal(long_read(0.1), 2e9, 1e6, day)[1]
+    assert "250,000" in ahp.is_long_signal(long_read(0.1), 8e8, 2e5, day)[1]
+    assert "before" in ahp.is_long_signal(long_read(0.1), 8e8, 1e6, date(2026, 12, 11))[1]
+
+
+def test_settle_long_charges_the_research_costs():
+    out = ahp.settle_long(22.0, 23.1, 5e6)
+    assert out["net"] == pytest.approx(0.05 - 0.0010 - 2 * max(0.000175, 0.0035 / 22.0))
+
+
+def test_tool_records_a_long_signal_from_the_forward_start_only(monkeypatch, tmp_path):
+    tool = load_tool()
+    monkeypatch.setattr(tool.time, "sleep", lambda s: None)
+
+    def run(day):
+        subs = {"tickers": ["UPCO"], "filings": {"recent": {
+            "form": ["8-K"], "items": ["2.02"], "accessionNumber": ["acc"],
+            "acceptanceDateTime": [f"{day.isoformat()}T21:05:00.000Z"]}}}  # fmt: skip
+        monkeypatch.setattr(tool.tool, "get_json", lambda url, host, headers: subs)
+        bars = [
+            {"t": ms(day, 959), "h": 20.0, "l": 20.0, "c": 20.0, "v": 1000},
+            {"t": ms(day, 990), "h": 21.9, "l": 21.5, "c": 21.8, "v": 5000},
+            {"t": ms(day, 996), "h": 22.0, "l": 21.6, "c": 21.7, "v": 400},
+        ]
+
+        def massive(route, key, **query):
+            if "/minute/" in route:
+                return {"results": bars}
+            if "/range/1/day/" in route:
+                return {"results": [{"c": 20.0, "v": 100_000, "o": 23.0}] * 20}
+            return {"results": {"type": "CS", "market_cap": 8e8}}
+
+        monkeypatch.setattr(tool.tool, "massive", massive)
+        return tool.evening(day, [42], "key", tool.Sec(AGENT, interval=0))
+
+    signals, seen, _ = run(date(2026, 12, 11))
+    assert signals == [] and "not down 15%" in seen[0]["why"]
+    signals, seen, _ = run(date(2026, 12, 15))
+    assert [s["side"] for s in signals] == ["long"] and seen[0]["why"] == "long signal"
+    assert signals[0]["entry_high"] == 22.0
+    state = ahp.new_state()
+    ahp.record(state, date(2026, 12, 15), signals, seen, filers=1)
+    state["signals"][0].update(ahp.settle_long(22.0, 23.0, 1e6))
+    page = ahp.report(state)
+    assert "Signals: 0 (0 closed, 0 waiting)." in page
+    assert "## The long side" in page and "| 2026-12-15 | UPCO | $800M | +9.0% | $22.00 |" in page
+
+
+def ns(day, minute, seconds=0):
+    from kinn.data.quotes import minute_ns
+
+    return minute_ns(day, minute) + seconds * 1_000_000_000
+
+
+def test_the_ask_at_the_reading_is_the_last_two_sided_quote_before_it():
+    day = date(2026, 12, 15)
+    rows = [  # out of order, as a desc request returns them
+        {"sip_timestamp": ns(day, 1000, 5), "bid_price": 22.5, "ask_price": 22.6, "ask_size": 900},
+        {"sip_timestamp": ns(day, 999, 30), "bid_price": 21.9, "ask_price": 22.3, "ask_size": 50},
+        {"sip_timestamp": ns(day, 999, 50), "bid_price": 22.4, "ask_price": 22.2, "ask_size": 9},
+        {"sip_timestamp": ns(day, 999, 55), "bid_price": 0, "ask_price": 22.1, "ask_size": 9},
+    ]
+    out = ahp.entry_quote(rows, ns(day, 1000), paid=22.0)
+    # the crossed (22.4/22.2) and one-sided quotes are skipped; the one after the reading too
+    assert out["ask"] == 22.3 and out["bid"] == 21.9 and out["quote_checked"]
+    assert out["ask_cost"] == pytest.approx(22.3 / 22.0 - 1)
+    assert out["deep"] is False  # 50 shares at $22.30 is $1,115, under the $2,000 position
+    assert out["spread"] == pytest.approx(0.4 / 22.1)
+    none = ahp.entry_quote([], ns(day, 1000), paid=22.0)
+    assert none["ask"] is None and none["ask_cost"] is None and none["quote_checked"]
+
+
+def test_the_opening_cross_is_the_largest_print_with_an_opening_condition():
+    trades = [
+        {"price": 23.0, "size": 100, "conditions": [12]},
+        {"price": 23.1, "size": 5000, "conditions": [17]},
+        {"price": 23.2, "size": 40, "conditions": [25, 37]},
+    ]
+    assert ahp.opening_cross(trades) == 23.1
+    assert ahp.opening_cross([{"price": 23.0, "size": 9e5, "conditions": [12]}]) is None
+    assert ahp.opening_cross([]) is None
+
+
+def test_settle_long_at_the_ask_beside_the_rule():
+    out = ahp.settle_long(22.0, 23.1, 5e6, ask=22.3)
+    assert out["net_ask"] == pytest.approx(
+        23.1 / 22.3 - 1 - 0.0010 - 2 * max(0.000175, 0.0035 / 22.3)
+    )
+    assert out["net_ask"] < out["net"]
+    assert ahp.settle_long(22.0, 23.1, 5e6)["net_ask"] is None
+
+
+def test_tool_reads_the_ask_the_open_and_the_cross_of_a_long(monkeypatch):
+    tool = load_tool()
+    day, nxt = date(2026, 12, 15), date(2026, 12, 16)
+    asked = []
+
+    def massive(route, key, **query):
+        asked.append(route)
+        if route.startswith("/v3/quotes/"):
+            assert query["timestamp.lte"] == ns(day, 1000)
+            return {"results": [{"sip_timestamp": ns(day, 999), "bid_price": 21.9,
+                                 "ask_price": 22.3, "ask_size": 500}]}  # fmt: skip
+        if route.startswith("/v3/trades/"):
+            return {"results": [{"price": 23.05, "size": 800, "conditions": [17]}]}
+        if "/range/1/day/" in route:
+            return {"results": [{"o": 23.0, "t": ms(nxt, 570)}]}
+        raise AssertionError(route)
+
+    monkeypatch.setattr(tool.tool, "massive", massive)
+    s = {"day": day.isoformat(), "symbol": "UPCO", "side": "long", "adv": 1e6,
+         "reading_minute": 1000, "entry_high": 22.0, "net": None}  # fmt: skip
+    early = datetime(2026, 12, 16, 9, 31, tzinfo=ahp.NEW_YORK)
+    tool.settle_long(s, "key", early)
+    assert s["ask"] == 22.3 and s["exit_day"] == "2026-12-16" and s["net_ask"] is not None
+    assert "cross" not in s  # 09:31 is too early to read the open's trades
+    tool.settle_long(s, "key", datetime(2026, 12, 16, 9, 40, tzinfo=ahp.NEW_YORK))
+    assert s["cross"] is True and s["cross_price"] == 23.05
+    before = len(asked)
+    tool.settle_long(s, "key", datetime(2026, 12, 17, 9, 40, tzinfo=ahp.NEW_YORK))
+    assert len(asked) == before  # everything found is kept; nothing is asked again
+    state = ahp.new_state()
+    ahp.record(state, day, [{**s, "market_cap": 8e8, "reaction": 0.09, "entry_dollars": 9e3,
+                             "cik": 1, "accepted": "16:05"}], [], filers=1)  # fmt: skip
+    page = ahp.report(state)
+    assert "Quoted at the reading: 1 of 1; the ask was +1.36% over the rule's price" in page
+    assert "An opening cross the next morning: 1 of 1" in page
+    assert "| $22.00 | $22.30 (+1.4%) | no | $23.00 | yes |" in page
+
+
+def test_early_closes_are_the_three_nyse_half_days():
+    from datetime import date as d
+
+    from kinn.after_hours_paper import early_close
+
+    assert early_close(d(2026, 12, 24))  # a Thursday
+    assert early_close(d(2026, 11, 27))  # the day after Thanksgiving (26 November)
+    assert early_close(d(2025, 7, 3))  # 4 July a Friday
+    assert not early_close(d(2026, 7, 3))  # 4 July a Saturday: the 3rd is the holiday itself
+    assert not early_close(d(2027, 12, 24))  # a Friday, the observed Christmas holiday
+    assert not early_close(d(2026, 12, 23)) and not early_close(d(2026, 11, 26))
+
+
+def test_an_empty_quote_answer_is_asked_again_before_it_counts_as_no_quote(monkeypatch):
+    tool = load_tool()
+    day, nxt = date(2026, 12, 15), date(2026, 12, 16)
+
+    def massive(route, key, **query):
+        if route.startswith("/v3/quotes/"):
+            return {"results": []}
+        if route.startswith("/v3/trades/"):
+            return {"results": []}
+        return {"results": [{"o": 23.0, "t": ms(nxt, 570)}]}
+
+    monkeypatch.setattr(tool.tool, "massive", massive)
+    s = {"day": day.isoformat(), "symbol": "UPCO", "side": "long", "adv": 1e6,
+         "reading_minute": 1000, "entry_high": 22.0, "net": None}  # fmt: skip
+    now = datetime(2026, 12, 16, 9, 40, tzinfo=ahp.NEW_YORK)
+    for _ in range(tool.QUOTE_TRIES - 1):
+        tool.settle_long(s, "key", now)
+        assert not s.get("quote_checked") and s["net"] is not None  # settled; quote pending
+    tool.settle_long(s, "key", now)
+    assert s["quote_checked"] and s["ask"] is None
+
+
+def test_the_tool_refuses_an_evening_not_over_yet(monkeypatch, tmp_path):
+    monkeypatch.setenv("KINN_PAPER_DIR", str(tmp_path))
+    tool = load_tool()
+    monkeypatch.setattr(tool, "sec_agent", lambda: AGENT)
+    monkeypatch.setattr(tool.tool, "api_key", lambda: "key")
+    monkeypatch.setattr("sys.argv", ["x", "--day", "2099-01-05"])
+    with pytest.raises(SystemExit, match="not over"):
+        tool.main()

@@ -7,6 +7,7 @@ import { api, type StudyRow } from "../lib/api";
 import { int } from "../lib/format";
 import { useLoad } from "../lib/useLoad";
 import { StudyTable } from "./StrategyPage";
+import { SkeletonRows } from "../components/ui/Skeleton";
 
 type Outcome = "all" | "passed" | "lead" | "failed" | "note";
 type Order = "newest" | "oldest" | "trials";
@@ -29,7 +30,7 @@ export function Studies({ onOpen }: { onOpen: (strategy: string) => void }) {
   const [all, setAll] = useState(false);
   const shown = useMemo(() => filterStudies(data ?? [], search, outcome, order), [data, search, outcome, order]);
   if (error) return <EmptyState title="The studies could not be read" />;
-  if (!data) return <p className="text-ink-2">Loading the studies…</p>;
+  if (!data) return <SkeletonRows label="Loading the studies…" rows={10} />;
   const trials = data.reduce((sum, study) => sum + (study.trials ?? 0), 0);
   const count = (v: string) => data.filter((s) => s.verdict === v).length;
   return (

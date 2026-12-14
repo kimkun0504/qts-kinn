@@ -6,26 +6,27 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Panel, PanelNote } from "../components/ui/Panel";
 import { StatStrip } from "../components/ui/StatStrip";
 import { PHASE } from "../components/Verdict";
-import type { BookMetrics, Manifest, Metrics, Phase, RunDetail as Detail, Study, Targets, Three, TickGroup, TickStudy } from "../lib/api";
+import type { BookMetrics, LeadVerdict, Manifest, Metrics, Phase, RunDetail as Detail, Study, Targets, Three, TickGroup, TickStudy } from "../lib/api";
 import { DASHES, SERIES } from "../lib/colors";
 import { int, interval, money, num, pct, plainPct } from "../lib/format";
 import { useRun } from "../lib/useRun";
 import { concentration } from "../lib/years";
 import { BookView } from "./BookView";
 import { FillCheckView } from "./FillCheckView";
+import { Skeleton } from "../components/ui/Skeleton";
 
 export function RunDetail({ runId }: { runId: string | null }) {
   const { detail, error } = useRun(runId);
   if (!runId) return <EmptyState title="Pick a run">Choose a row in the runs table to see its results.</EmptyState>;
   if (error) return <EmptyState title="Could not read the run">{error}</EmptyState>;
-  if (!detail) return <p className="text-ink-2">Loading the run…</p>;
+  if (!detail) return <Skeleton label="Loading the run…" stats={6} />;
   const { manifest } = detail;
   return (
     <>
       <RunHeader manifest={manifest} phase={detail.phase ?? null} />
       {manifest.status !== "complete" ? (
         <EmptyState title={manifest.status === "abandoned" ? "This run was abandoned before it produced results" : "This run has not finished"}>
-          {manifest.status === "abandoned" ? "It is not counted as a trial." : `Continue it with: uv run kinn ${manifest.kind === "book" ? "book" : "run"} --resume ${manifest.run_id}`}
+          {manifest.status === "abandoned" ? "It is not counted as a trial." : manifest.kind === "lead" ? "A lead run is not resumed: start it again with uv run kinn lead." : `Continue it with: uv run kinn ${manifest.kind === "book" ? "book" : "run"} --resume ${manifest.run_id}`}
         </EmptyState>
       ) : detail.study ? (
         <StudyView study={detail.study} />
@@ -33,6 +34,8 @@ export function RunDetail({ runId }: { runId: string | null }) {
         <TickView tick={detail.tick_study} />
       ) : detail.fill_check ? (
         <FillCheckView check={detail.fill_check} />
+      ) : manifest.kind === "lead" && detail.metrics ? (
+        <LeadView detail={detail} metrics={detail.metrics as unknown as LeadMetrics} />
       ) : manifest.kind === "book" && detail.metrics ? (
         <BookView detail={detail} metrics={detail.metrics as BookMetrics} />
       ) : detail.metrics ? (
@@ -43,6 +46,111 @@ export function RunDetail({ runId }: { runId: string | null }) {
       ) : (
         <EmptyState title="No results in this run folder" />
       )}
+    </>
+  );
+}
+
+/** One side of a lead run's measure. A run with no trades writes only ``trades: 0``. */
+interface LeadSide {
+  trades: number;
+  mean_return: number | null;
+  median: number | null;
+  weekly_t: number | null;
+  weeks: number;
+  wins: number | null;
+  worst: number | null;
+  best: number | null;
+  years_positive?: number;
+  years?: { from: string; to: string; trades: number; mean: number | null }[];
+}
+
+interface LeadMetrics {
+  trades: number;
+  slippage_1x: LeadSide;
+  slippage_2x: LeadSide;
+  bar?: { trades?: number; mean?: number; weekly_t?: number; years_positive?: number };
+  verdict?: LeadVerdict;
+  fragile?: boolean;
+  meets_0017_target?: boolean;
+}
+
+/** A lead run (kinn lead): returns a trade measured against a bar frozen before the run. It
+ *  keeps no account, so there is no profit in dollars, Sharpe or drawdown. */
+function LeadView({ detail, metrics: m }: { detail: Detail; metrics: LeadMetrics }) {
+  const a = m.slippage_1x;
+  const b = m.slippage_2x;
+  const bar = m.bar ?? {};
+  const windows = a.years ?? [];
+  const checks = [
+    { key: "trades", label: "Trades", need: bar.trades != null ? `${int(bar.trades)} or more` : "–", value: int(a.trades), met: bar.trades == null ? null : a.trades >= bar.trades },
+    { key: "mean", label: "A trade after costs", need: bar.mean != null ? `${pct(bar.mean)} or more` : "–", value: pct(a.mean_return), met: bar.mean == null || a.mean_return == null ? null : a.mean_return >= bar.mean },
+    { key: "t", label: "Weekly t", need: bar.weekly_t != null ? `${num(bar.weekly_t)} or more` : "–", value: num(a.weekly_t), met: bar.weekly_t == null || a.weekly_t == null ? null : a.weekly_t >= bar.weekly_t },
+    {
+      key: "years",
+      label: "Twelve-month windows positive",
+      need: bar.years_positive != null ? `${bar.years_positive} of ${windows.length}` : "–",
+      value: `${a.years_positive ?? 0} of ${windows.length}`,
+      met: bar.years_positive == null ? null : (a.years_positive ?? 0) >= bar.years_positive,
+    },
+  ];
+  const verdict = m.verdict === "pass" ? (m.fragile ? "Passed, fragile" : "Passed") : m.verdict === "fail" ? "Failed" : m.verdict === "too thin" ? "Too few trades" : "–";
+  const goal = detail.target_2x != null ? pct(detail.target_2x, 1) : "the paper-trading target";
+  const target = m.meets_0017_target == null ? "nothing to measure at 2×" : m.meets_0017_target ? `and clears ${goal} at 2×` : `under ${goal} at 2×`;
+  return (
+    <>
+      <StatStrip
+        items={[
+          { label: "A trade after costs", value: pct(a.mean_return), note: `2× slippage ${pct(b.mean_return)}` },
+          { label: "Median trade", value: pct(a.median), note: `2× ${pct(b.median)}` },
+          { label: "Weekly t", value: num(a.weekly_t), note: `${int(a.weeks)} weeks` },
+          { label: "Trades", value: int(a.trades), note: `${plainPct(a.wins, 0)} won` },
+          { label: "Best trade", value: pct(a.best, 1), note: `worst ${pct(a.worst, 1)}` },
+          { label: "Against the bar", value: verdict, note: m.fragile ? "loses money at 2× slippage" : target },
+        ]}
+      />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(400px,1fr)]">
+        <Panel title="The bar, frozen before the run">
+          <DataTable
+            rows={checks}
+            rowKey={(r) => r.key}
+            columns={[
+              { key: "label", header: "Test", align: "left", render: (r) => r.label },
+              { key: "need", header: "Needs", align: "left", muted: true, render: (r) => r.need },
+              { key: "value", header: "This run", align: "left", strong: true, render: (r) => r.value },
+              {
+                key: "met",
+                header: "Result",
+                align: "left",
+                render: (r) => <Badge tone={r.met == null ? "muted" : r.met ? "ok" : "bad"}>{r.met == null ? "–" : r.met ? "Met" : "Missed"}</Badge>,
+              },
+            ]}
+          />
+          <PanelNote>A lead run measures returns a trade, not an account: there is no profit in dollars, Sharpe or drawdown.</PanelNote>
+        </Panel>
+        <Panel title="Net return per trade, 1× slippage" padded>
+          {detail.histogram ? (
+            <>
+              <Histogram counts={detail.histogram.counts} edges={detail.histogram.edges} label="Distribution of net return per trade" />
+              <p className="m-0 pt-2 text-[13px] text-ink-3">Clipped at the 1st and 99th percentiles.</p>
+            </>
+          ) : (
+            <p className="m-0 text-ink-2">Too few trades for a distribution.</p>
+          )}
+        </Panel>
+      </div>
+      <Panel title="Twelve-month windows">
+        <DataTable
+          rows={windows.map((w, i) => ({ ...w, mean_2x: b.years?.[i]?.mean ?? null }))}
+          rowKey={(r) => r.from}
+          columns={[
+            { key: "from", header: "From", align: "left", render: (r) => r.from },
+            { key: "to", header: "To", align: "left", muted: true, render: (r) => r.to },
+            { key: "trades", header: "Trades", render: (r) => int(r.trades) },
+            { key: "mean", header: "A trade, 1×", signed: true, strong: true, render: (r) => pct(r.mean) },
+            { key: "mean_2x", header: "A trade, 2×", signed: true, render: (r) => pct(r.mean_2x) },
+          ]}
+        />
+      </Panel>
     </>
   );
 }

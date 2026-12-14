@@ -1,5 +1,61 @@
 # After hours: an overnight gain in most years, missing in 2020 to 2022
 
+**Verdict on the holdout (2026-12-14): the long side passed.** A company of $300M to $2B up
+5% to 15% half an hour after an after-close results 8-K, bought at the high of the next minute
+and sold at the next open: +1.99% a trade after costs on 522 trades, weekly t 3.53, positive
+in all three holdout years. It was the one clean look, frozen in [HOLDOUT.md](HOLDOUT.md)
+before it was read. The rest of this report (the research, to 17 November) follows below.
+
+**Fill check (2026-12-14): re-priced.** The tick sample put the entry at +0.76% over the price
+the rule assumed, and one exit in nine had no opening cross. With that cost the holdout is
++1.23% a trade (+1.15% at 2x, weekly t 1.83): still over the +1.0% paper bar. On the research
+years 2005 to 2023 the same cost leaves −0.05% a trade, far behind holding SPY. See
+[FILLS.md](FILLS.md).
+
+## The holdout (2026-12-14, run by the owner)
+
+Run `20261214T145624Z_human_after_hours_99bfb36e`, config `holdout`, 2023-11-09 to
+2026-11-05, unsealed, code at 5ac4892. The rehearsal on 2018 to 2022 with the same code
+reproduced the research exactly (654 trades, +0.11%, t 0.39).
+
+| | Holdout | Bar |
+|---|---|---|
+| Trades | 522 | 50 or more |
+| After costs, a trade | **+1.99%** (median +1.87%) | +0.5% |
+| Weekly t | **3.53** | 2.5 |
+| Years positive | **3 of 3** (+2.62%, +1.94%, +1.45%) | 2 of 3 |
+| At 2x the allowance | +1.91% | (reported) |
+| Worst trade | −33.9% | |
+
+Checked after the run, before this was written (not part of the bar):
+
+- 522 different stock-evenings, no repeats. Without the best 5% of trades the mean is still
+  +1.20%. 29 of the 37 months are positive and no month carries it.
+- 28% of entries are in a minute with under $5,000 traded (the research's share was about a
+  quarter); the other 72% make +2.01%.
+- About the same for smaller and larger companies (+2.05% under $800M, +1.94% over) and for
+  smaller and larger reactions (+2.06% for 5% to 10%, +1.87% for 10% to 15%).
+
+**What it says.** The overnight gain that was there from 2005 to 2019 and missing from 2020
+to 2022 was back from late 2023 to late 2026, larger than in any research period. That is
+the question [PAPER.md](PAPER.md) asked, and the holdout answers it for these three years.
+
+**What it does not say.**
+
+1. **The fill.** The entry is the high of a minute after hours, from minute bars. There are
+   no after-hours quotes on disk, and decision 0017 asks for fills confirmed against real
+   trades. That is the next step, with the paper ledger (now recording the long side) and
+   ticks for the holdout's entries.
+2. **Regimes.** It lost money in each of 2020, 2021 and 2022. A pass on three years does not
+   say when that happens again.
+3. **Size.** About 175 trades a year in companies of $300M to $2B, after hours: small orders
+   only.
+
+Against decision 0017: +1.91% a trade at 2x clears the +1.0% target. Sharpe and drawdown of a
+book, and confirmed fills, are not yet measured.
+
+## The research, to 17 November
+
 **Verdict: not passed; the nearest thing to a new result on 17 November.** Eleven studies, 120
 trials, nothing passed both tests. The holdout is untouched.
 

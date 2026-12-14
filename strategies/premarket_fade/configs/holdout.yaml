@@ -1,0 +1,5 @@
+# The cell "up50 small close" on the holdout: the one run, by the owner, with --unseal.
+# Frozen 2026-12-14 before the holdout was read (HOLDOUT.md). Do not edit after the run.
+period: {start: 2023-11-09, end: 2026-11-06}   # signal sessions; each closes the same day
+rule: {type: premarket_fade, move: 0.50, cap_min: 50000000, cap_max: 300000000, min_dollars: 50000, min_price: 1.0}
+bar: {trades: 50, mean: 0.005, weekly_t: 2.5, years_positive: 2}

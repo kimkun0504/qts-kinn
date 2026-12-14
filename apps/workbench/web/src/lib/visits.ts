@@ -34,6 +34,7 @@ const KIND_NAMES: Record<string, [string, string]> = {
   book: ["book", "books"],
   fill_check: ["fill check", "fill checks"],
   swing: ["swing run", "swing runs"],
+  lead: ["lead run", "lead runs"],
 };
 
 export function sinceLast(since: string | null, runs: { started_at: string; agent: string; kind: string }[], labRuns: { created_at: string; state: string }[]): Since[] {

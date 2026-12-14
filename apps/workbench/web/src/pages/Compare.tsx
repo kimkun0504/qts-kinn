@@ -12,6 +12,7 @@ import { day, int, money, num, pct, when } from "../lib/format";
 import { sortRows, useSort } from "../lib/sort";
 import { useLoad } from "../lib/useLoad";
 import { useRuns } from "../lib/useRun";
+import { Skeleton, SkeletonRows } from "../components/ui/Skeleton";
 
 const metrics = (detail: RunDetail) => detail.metrics as Metrics | null | undefined;
 
@@ -167,7 +168,7 @@ export function labRow(id: string, run: LabRunDetail): Row {
 function LabPicker({ ids, onToggle }: { ids: string[]; onToggle: (id: string) => void }) {
   const { data } = useLoad(() => lab.runs(), "compare-lab-runs");
   const runs = (data ?? []).filter((r) => r.state === "complete" && (r.trades ?? 0) > 0);
-  if (!data) return <p className="m-0 px-4 py-6 text-ink-2">Loading the Lab runs…</p>;
+  if (!data) return <SkeletonRows label="Loading the Lab runs…" rows={6} padded />;
   return (
     <DataTable
       rows={runs}
@@ -224,7 +225,7 @@ export function Compare({ ids, runs, onToggle }: { ids: string[]; runs: RunRow[]
         {picker}
       </>
     );
-  if (!details || (labIds.length && !labDetails)) return <p className="text-ink-2">Loading the runs…</p>;
+  if (!details || (labIds.length && !labDetails)) return <Skeleton label="Loading the runs…" height={300} />;
   const byId = new Map<string, Row>([...details.map((d) => [d.manifest.run_id, backtestRow(d)] as const), ...labIds.map((id, i) => [id, labRow(id, labDetails![i])] as const)]);
   const rows = ids.map((id) => byId.get(id)).filter((r): r is Row => Boolean(r));
   const curves = together && together.runs.length === rows.length ? together : null;
@@ -252,7 +253,7 @@ export function Compare({ ids, runs, onToggle }: { ids: string[]; runs: RunRow[]
             ]}
           />
         ) : (
-          <p className="m-0 px-4 py-6 text-ink-2">Loading the curves…</p>
+          <Skeleton label="Loading the curves…" stats={0} height={300} padded />
         )}
         {rows.length > 1 && curves && !curves.overlap && <PanelNote>These runs share no sessions, so they are drawn on one calendar but not measured together.</PanelNote>}
         {drawn && <PanelNote>A Lab run from before 23 Nov keeps only its drawn curve, so its weeks are approximate; run it again for its full daily book.</PanelNote>}

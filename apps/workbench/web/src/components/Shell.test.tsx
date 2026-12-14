@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunListRow } from "../lib/lab";
-import { ErrorBoundary } from "./ErrorBoundary";
+import { ErrorBoundary, isStaleChunk, reloadOnce } from "./ErrorBoundary";
 import { finished, queueOf } from "./RunningRuns";
 import { Shortcuts } from "./Shortcuts";
 
@@ -55,5 +55,15 @@ describe("the shell", () => {
     );
     expect(screen.getByText("This page stopped with an error")).toBeTruthy();
     expect(screen.getByText("bad numbers")).toBeTruthy();
+  });
+
+  it("reloads once for a file a rebuild renamed, never in a loop", () => {
+    expect(isStaleChunk(new Error("Failed to fetch dynamically imported module: http://x/assets/Lab-1.js"))).toBe(true);
+    expect(isStaleChunk(new Error("bad numbers"))).toBe(false);
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+    expect(reloadOnce(100_000, storage)).toBe(true);
+    expect(reloadOnce(110_000, storage)).toBe(false);
+    expect(reloadOnce(140_000, storage)).toBe(true);
   });
 });

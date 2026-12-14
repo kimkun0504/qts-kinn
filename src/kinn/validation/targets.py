@@ -31,9 +31,12 @@ def phase(start: date, end: date) -> str:
 def check(metrics: dict) -> list[dict]:
     """The three measured targets against a backtest's metrics (schema metrics-1), all at 2×
     slippage. The fourth target, fills confirmed against real trades, is a separate run."""
-    two = metrics["slippage_2x"]
-    net, sharpe, drawdown = two["mean_return"], two["sharpe"], two["max_drawdown"]
-    share = None if drawdown is None else -drawdown / metrics["equity"]
+    two = metrics.get("slippage_2x") or {}
+    # A run that does not measure one (a lead run has no account, so no Sharpe or drawdown)
+    # shows it as not met rather than failing.
+    net, sharpe, drawdown = two.get("mean_return"), two.get("sharpe"), two.get("max_drawdown")
+    equity = metrics.get("equity")
+    share = None if drawdown is None or not equity else -drawdown / equity
     return [
         {"key": "net_per_trade", "label": "Net per trade at 2× slippage", "value": net,
          "bar": MIN_NET_PER_TRADE_2X, "met": net is not None and net >= MIN_NET_PER_TRADE_2X},

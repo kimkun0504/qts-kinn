@@ -106,6 +106,7 @@ export function Runs({ runs, selected, onOpen, compare, onToggleCompare, kind, o
             { value: "fill_check", label: "Fill checks" },
             { value: "tick_study", label: "Tick studies" },
             { value: "book", label: "Books" },
+            { value: "lead", label: "Lead runs" },
           ]}
         />
       </div>

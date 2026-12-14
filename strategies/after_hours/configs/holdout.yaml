@@ -1,0 +1,5 @@
+# The long cell "after mid up5 open" on the holdout: the one run, by the owner, with --unseal.
+# Frozen 2026-12-14 before the holdout was read (HOLDOUT.md). Do not edit after the run.
+period: {start: 2023-11-09, end: 2026-11-05}   # signal evenings; each sells at the next open
+rule: {type: after_hours_long, rise_min: 0.05, rise_max: 0.15, cap_min: 300000000, cap_max: 2000000000, min_adv: 250000, min_dollars: 50000, min_price: 1.0}
+bar: {trades: 50, mean: 0.005, weekly_t: 2.5, years_positive: 2}

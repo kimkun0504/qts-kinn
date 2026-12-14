@@ -34,6 +34,15 @@ class Ledger:
     folder: Callable[[Path], Path]
     row: Callable[[dict], dict]
     evenings: Callable[[dict], list[dict]]
+    # Which of the state's signals are this ledger's (the after-hours file holds both sides),
+    # and how the page lays it out: "evening" (read after results) or "daily".
+    keep: Callable[[dict], bool] = lambda s: True
+    layout: str = "daily"
+    # What the research measured for the alternative's cost (the long's ask over its price).
+    measured_cost: float | None = None
+    # The first evening that is this ledger's (the long side shares the short's file from its
+    # start date): earlier ones are neither counted nor listed, and before it there is no page.
+    since: str | None = None
 
 
 def _after_hours_row(s: dict) -> dict:
@@ -47,6 +56,22 @@ def _after_hours_row(s: dict) -> dict:
         "accepted": s.get("accepted"),
         "thin": s.get("entry_dollars") is not None and s["entry_dollars"] < ahp.THIN,
         "borrow": s.get("borrow") or None,
+    }  # fmt: skip
+
+
+def _after_hours_long_row(s: dict) -> dict:
+    closed = s.get("net") is not None
+    return {
+        "day": s["day"], "symbol": s["symbol"], "market_cap": s.get("market_cap"),
+        "entry_day": s["day"], "entry": s.get("entry_high"), "exit_day": s.get("exit_day"),
+        "exit": s.get("next_open"), "gross": s.get("gross"), "net": s.get("net"),
+        "alternative": s.get("net_ask"), "benchmark": None,
+        "status": "closed" if closed else "open", "set_aside": False, "move": s.get("reaction"),
+        "accepted": s.get("accepted"),
+        "thin": s.get("entry_dollars") is not None and s["entry_dollars"] < ahp.THIN,
+        "ask": s.get("ask"), "ask_cost": s.get("ask_cost"),
+        "quoted": None if not s.get("quote_checked") else s.get("ask") is not None,
+        "cross": s.get("cross"),
     }  # fmt: skip
 
 
@@ -133,6 +158,31 @@ LEDGERS = {
         folder=ahp.paper_dir,
         row=_after_hours_row,
         evenings=_after_hours_evenings,
+        keep=lambda s: not ahp.is_long(s),
+        layout="evening",
+    ),
+    "after_hours_long": Ledger(
+        name="after_hours_long",
+        title="After-hours long",
+        strategy="after_hours",
+        side="long",
+        rule=(
+            "A company of $300M to $2B up 5% to 15% half an hour after an after-close results "
+            "8-K: bought at the high of the next minute, sold at the next open. Beside it, the "
+            "same trade bought at the national ask at the reading, and whether the next open "
+            "had an opening cross (strategies/after_hours/FILLS.md)."
+        ),
+        alternative="Bought at the ask",
+        benchmark=None,
+        command="uv run python tools/owner/paper_after_hours.py",
+        schedule="each morning after 09:35",
+        folder=ahp.paper_dir,
+        row=_after_hours_long_row,
+        evenings=_after_hours_evenings,
+        keep=ahp.is_long,
+        layout="evening",
+        since=ahp.LONG_START.isoformat(),
+        measured_cost=ahp.FILL_COST,
     ),
 }
 
@@ -158,6 +208,11 @@ def summary(rows: list[dict]) -> dict:
         "set_aside": sum(r["set_aside"] for r in rows), "set_aside_closed": len(aside),
         "set_aside_mean": _mean(aside),
         "borrow_recorded": sum(bool(r.get("borrow")) for r in rule),
+        "quoted": sum(r.get("quoted") is True for r in rule),
+        "quote_checked": sum(r.get("quoted") is not None for r in rule),
+        "ask_cost": _mean([r["ask_cost"] for r in rule if r.get("ask_cost") is not None]),
+        "cross": sum(r.get("cross") is True for r in rule),
+        "cross_checked": sum(r.get("cross") is not None for r in rule),
     }  # fmt: skip
 
 
@@ -185,12 +240,34 @@ def _updated(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
 
 
+def _signals(ledger: Ledger, state: dict) -> list[dict]:
+    return [s for s in state.get("signals", []) if ledger.keep(s)]
+
+
+def _own_state(ledger: Ledger, state: dict) -> dict:
+    """The state as this ledger sees it: its own signals, and the evenings from its start."""
+    evenings = [
+        e
+        for e in state.get("evenings", [])
+        if not ledger.since or (e if isinstance(e, str) else e["day"]) >= ledger.since
+    ]
+    return {**state, "signals": _signals(ledger, state), "evenings": evenings}  # fmt: skip
+
+
+def _begun(ledger: Ledger, state: dict) -> bool:
+    """A ledger with a start date shows once it has an evening from that date on."""
+    return ledger.since is None or bool(_own_state(ledger, state)["evenings"])
+
+
 def head(ledger: Ledger, state: dict, path: Path) -> dict:
-    rows = [ledger.row(s) for s in state.get("signals", [])]
-    evenings = [e if isinstance(e, str) else e["day"] for e in state.get("evenings", [])]
+    rows = [ledger.row(s) for s in _signals(ledger, state)]
+    evenings = [
+        e if isinstance(e, str) else e["day"] for e in _own_state(ledger, state).get("evenings", [])
+    ]
     return {
         "schema": "paper-ledger-1", "name": ledger.name, "title": ledger.title,
-        "strategy": ledger.strategy, "side": ledger.side, "rule": ledger.rule,
+        "strategy": ledger.strategy, "side": ledger.side, "layout": ledger.layout,
+        "rule": ledger.rule, "measured_cost": ledger.measured_cost,
         "alternative": ledger.alternative, "benchmark": ledger.benchmark, "stake": STAKE,
         "command": ledger.command, "schedule": ledger.schedule,
         "updated": _updated(path), "evenings": len(evenings),
@@ -202,7 +279,7 @@ def ledgers(runs_dir: Path) -> list[dict]:
     out = []
     for ledger in LEDGERS.values():
         found = _state(ledger, runs_dir)
-        if found:
+        if found and _begun(ledger, found[0]):
             out.append(head(ledger, *found))
     return out
 
@@ -210,10 +287,11 @@ def ledgers(runs_dir: Path) -> list[dict]:
 def ledger(runs_dir: Path, name: str) -> dict | None:
     spec = LEDGERS.get(name)
     found = _state(spec, runs_dir) if spec else None
-    if not found:
+    if not found or not _begun(spec, found[0]):
         return None
     state, path = found
-    rows = sorted((spec.row(s) for s in state.get("signals", [])),
+    own = _signals(spec, state)
+    rows = sorted((spec.row(s) for s in own),
                   key=lambda r: (r["day"], r["symbol"]), reverse=True)  # fmt: skip
     return {**head(spec, state, path), "rows": rows, "curve": curve(rows),
-            "evening_rows": list(reversed(spec.evenings(state)))}  # fmt: skip
+            "evening_rows": list(reversed(spec.evenings(_own_state(spec, state))))}  # fmt: skip

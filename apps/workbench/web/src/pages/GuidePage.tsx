@@ -5,6 +5,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { type TabItem, Tabs } from "../components/ui/Tabs";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
+import { SkeletonRows } from "../components/ui/Skeleton";
 
 type Guide = "lab" | "workbench" | "keys";
 
@@ -49,7 +50,7 @@ export function GuidePage({ guide, onGuide }: { guide?: string; onGuide: (guide:
       ) : error ? (
         <EmptyState title="The guide could not be read">Restart the Workbench server if it was just updated.</EmptyState>
       ) : !data ? (
-        <p className="text-ink-2">Loading…</p>
+        <SkeletonRows label="Loading the guide…" rows={10} />
       ) : (
         <div className="grid items-start gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
           <nav aria-label="Sections" className="hidden flex-col gap-1 text-[13px] lg:sticky lg:top-6 lg:flex">

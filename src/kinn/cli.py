@@ -147,6 +147,32 @@ def _swing(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lead(args: argparse.Namespace) -> int:
+    from kinn import lead_run
+    from kinn.data.seal import HoldoutError
+    from kinn.registry import runs as registry
+
+    settings = load_settings()
+    try:
+        if args.unseal:
+            _check_holdout_reach(settings, args.strategy, args.config)
+        run_dir = lead_run.run(
+            args.strategy, args.config, settings=settings, scratch=args.scratch,
+            unseal=args.unseal,
+        )  # fmt: skip
+    except (
+        registry.DirtyTreeError,
+        HoldoutError,
+        FileNotFoundError,
+        lead_run.NotReached,
+        lead_run.RuleMismatch,
+    ) as error:
+        raise SystemExit(f"refused: {error}. Nothing was run.") from error
+    print(f"run {run_dir.name}: complete")
+    print(lead_run.headline(run_dir))
+    return 0
+
+
 def _book(args: argparse.Namespace) -> int:
     import json
 
@@ -482,6 +508,18 @@ def main(argv: list[str] | None = None) -> int:
         help="OWNER ONLY: run on the unsealed holdout build (needs KINN_UNSEAL_TOKEN)",
     )
     swing.set_defaults(func=_swing)
+    lead = sub.add_parser(
+        "lead", help="run an event lead's frozen cell: kinn lead <strategy> --config <name>"
+    )
+    lead.add_argument("strategy")
+    lead.add_argument("--config", required=True)
+    lead.add_argument("--scratch", action="store_true", help="allow uncommitted code; not counted")
+    lead.add_argument(
+        "--unseal",
+        action="store_true",
+        help="OWNER ONLY: run on the unsealed holdout build (needs KINN_UNSEAL_TOKEN)",
+    )
+    lead.set_defaults(func=_lead)
     book = sub.add_parser("book", help="run a multi-day book: kinn book <config in books/>")
     book.add_argument("config", nargs="?")
     book.add_argument("--scratch", action="store_true")

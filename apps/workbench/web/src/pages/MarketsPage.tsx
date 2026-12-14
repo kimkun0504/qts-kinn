@@ -11,6 +11,7 @@ import { StatStrip } from "../components/ui/StatStrip";
 import { api, type ClosesData, type MarketRow } from "../lib/api";
 import { day, int, isNegative, pct, plainPct, price } from "../lib/format";
 import { useLoad } from "../lib/useLoad";
+import { Skeleton } from "../components/ui/Skeleton";
 
 type Closes = ClosesData["series"][number];
 type Range = "month" | "quarter" | "ytd" | "year" | "three";
@@ -102,7 +103,7 @@ function Chart({ picked, range, onRange }: { picked: Picked[]; range: Range; onR
           width={1100}
         />
       ) : (
-        <p className="m-0 text-ink-2">Loading the prices…</p>
+        <Skeleton label="Loading the prices…" stats={0} height={300} />
       )}
       <Note>Click a fund in the tables below to add it to the chart or take it off; four at most. Funds as traded, without dividends.</Note>
     </Card>

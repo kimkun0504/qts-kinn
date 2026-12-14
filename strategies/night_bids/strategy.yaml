@@ -20,7 +20,7 @@ record:
     shows, in either direction.
   weaknesses:
     - A resting buy order is filled on the way down by news told in a press release before any SEC filing; single fills lost 50% to 87%.
-    - Following the move loses too: about a tenth of an after-hours move is given back by the next open.
+    - "Following the move loses too: about a tenth of an after-hours move is given back by the next open."
     - No after-hours quotes on disk; fills are read from trades by the minute.
   evidence:
     - {when: 2026-11-17, title: Resting buy orders, kind: failed, text: "All 18 cells lose, in every search year for 14 of them: −0.9% to −8.5% a trade, weekly t −4 to −12."}

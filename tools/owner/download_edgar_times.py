@@ -35,7 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -57,10 +57,16 @@ FILER = re.compile(r"CIK(\d{10})")
 FIELDS = ("accessionNumber", "filingDate", "acceptanceDateTime", "form", "items")
 
 
-def rows(document: dict, cik: int, forms: frozenset[str] = FORMS) -> Iterator[dict]:
-    """The rows of one filer's document, of the wanted forms, filed before the seal. The main
-    document holds its lists under filings.recent; the overflow documents hold them at the
-    top."""
+def before_seal(day: date) -> bool:
+    return FIRST <= day < HOLDOUT_START
+
+
+def rows(
+    document: dict, cik: int, forms: frozenset[str] = FORMS, keep: Callable = before_seal
+) -> Iterator[dict]:
+    """The rows of one filer's document, of the wanted forms, filed on a day ``keep`` accepts
+    (by default: before the seal). The main document holds its lists under filings.recent;
+    the overflow documents hold them at the top."""
     lists = (document.get("filings") or {}).get("recent") or document
     if not all(isinstance(lists.get(name), list) for name in FIELDS):
         return
@@ -71,13 +77,15 @@ def rows(document: dict, cik: int, forms: frozenset[str] = FORMS) -> Iterator[di
             day = date.fromisoformat(filed)
         except (TypeError, ValueError):
             continue
-        if FIRST <= day < HOLDOUT_START:
+        if keep(day):
             yield {"cik": cik, "accession": accession, "form": form, "filed": filed,
                    "accepted": accepted, "items": items or ""}  # fmt: skip
 
 
-def extract(archive: Path, forms: frozenset[str] = FORMS) -> Iterator[dict]:
-    """Every pre-seal row of the wanted forms in the bulk file."""
+def extract(
+    archive: Path, forms: frozenset[str] = FORMS, keep: Callable = before_seal
+) -> Iterator[dict]:
+    """Every row of the wanted forms in the bulk file filed on a day ``keep`` accepts."""
     with zipfile.ZipFile(archive) as bulk:
         for name in bulk.namelist():
             match = FILER.search(name)
@@ -87,7 +95,7 @@ def extract(archive: Path, forms: frozenset[str] = FORMS) -> Iterator[dict]:
                 document = json.loads(bulk.read(name))
             except (ValueError, KeyError):
                 continue
-            yield from rows(document, int(match.group(1)), forms)
+            yield from rows(document, int(match.group(1)), forms, keep)
 
 
 def download(url: str, agent: str, target: Path) -> None:

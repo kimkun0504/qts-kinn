@@ -10,6 +10,7 @@ import { DivergingBars } from "./charts/DivergingBars";
 import { StockLink } from "./StockLink";
 import { type Column, DataTable } from "./ui/DataTable";
 import { Panel } from "./ui/Panel";
+import { SkeletonRows } from "./ui/Skeleton";
 
 const US = new Set(KINDS[0].categories);
 const MOVERS = 8;
@@ -168,7 +169,7 @@ export function StocksLanding() {
   const rows = useMemo(() => (data ? rowsOf(data) : []), [data]);
   const byPerm = useMemo(() => new Map(rows.map((r) => [r.permaticker, r])), [rows]);
   const sectors = useMemo(() => sectorMonths(rows), [rows]);
-  if (!data) return list.length ? <p className="text-ink-2">Loading the watchlist…</p> : null;
+  if (!data) return list.length ? <SkeletonRows label="Loading the watchlist…" rows={Math.min(8, list.length)} /> : null;
   return (
     <>
       <Watchlist list={list} rows={byPerm} on={data.on} />

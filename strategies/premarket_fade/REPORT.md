@@ -1,5 +1,33 @@
 # Premarket fade: the dip does not pay; one hold-to-the-close cell is a lead
 
+**Verdict on the holdout (2026-12-14): the lead failed; closed.** $50M to $300M, up 50% or
+more at 09:28, short to the close: +2.03% a trade on 207 trades, weekly t 1.09 against 2.5,
+the first holdout year −2.98%, the worst trade −362%. The bar was frozen in
+[HOLDOUT.md](HOLDOUT.md) before the holdout was read.
+
+## The holdout (2026-12-14, run by the owner)
+
+Run `20261214T145339Z_human_premarket_fade_85ffdb50`, config `holdout`, 2023-11-09 to
+2026-11-06, unsealed, code at 5ac4892. The rehearsal on 2018 to 2022 with the same code
+reproduced the research within the plan's tolerance (384 trades, +6.25%, t 3.91, against 382,
++6.27%, t 3.92).
+
+| | Holdout | Bar |
+|---|---|---|
+| Trades | 207 | 50 or more |
+| After costs, a trade | +2.03% (median +5.97%) | +0.5% |
+| Weekly t | **1.09** | 2.5 |
+| Years positive | 2 of 3 (−2.98%, +1.65%, +8.98%) | 2 of 3 |
+| At 2x the allowance | +1.83% | (reported) |
+| Worst trade | **−361.8%** | |
+
+- Most trades win (the median is +6%), and the few that keep running lose several positions
+  each. That is what the report found before, and the reason the mean is too uneven to pass.
+- Borrow, still unknown for any year, would only take from it. Closed; the paper ledger may
+  keep recording it as a record only.
+
+## The research, to 30 November
+
 **Verdict: closed. Selling short at 09:28 a stock that is up 20% or more before the open, and
 buying it back on a dip, does not meet the bar in any group. It loses after costs in most of
 them; where it is positive (companies of $50M to $300M up 50% or more, +0.7% to +1.8% a

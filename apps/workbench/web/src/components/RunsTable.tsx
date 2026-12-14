@@ -3,7 +3,7 @@ import { int, num, pct, shortTime } from "../lib/format";
 import { type Column, DataTable, type Sort } from "./ui/DataTable";
 import { PHASE, ResultBadge } from "./Verdict";
 
-const KIND: Record<string, string> = { backtest: "Backtest", event_study: "Event study", tick_study: "Tick study", book: "Book", fill_check: "Fill check", swing: "Swing" };
+const KIND: Record<string, string> = { backtest: "Backtest", event_study: "Event study", tick_study: "Tick study", book: "Book", fill_check: "Fill check", swing: "Swing", lead: "Lead run" };
 
 /** Backtests and studies report the net return per trade; a book reports its return a year. */
 function net(run: RunRow, value: number | null): string {
@@ -77,7 +77,7 @@ export function RunsTable({ runs, onOpen, selected, compare, onToggleCompare, co
   if (!compact) {
     columns.push(
       { key: "gross", header: "Gross", signed: true, render: (run) => pct(run.gross) },
-      { key: "t2", header: "t at 2×", signed: true, render: (run) => num(run.t_stat_2x) },
+      { key: "t2", header: "t at 2×", signed: true, render: (run) => (run.kind === "lead" && run.t_stat_2x != null ? `${num(run.t_stat_2x)} wk` : num(run.t_stat_2x)) },
       { key: "notes", header: "Notes", align: "left", muted: true, render: notes },
     );
   }

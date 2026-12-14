@@ -1,6 +1,6 @@
 import type { Stat } from "./format";
 
-export type RunKind = "backtest" | "event_study" | "tick_study" | "book" | "fill_check" | "swing";
+export type RunKind = "backtest" | "event_study" | "tick_study" | "book" | "fill_check" | "swing" | "lead";
 /** Which research period a run covers. Searches happen on development; validation is run once. */
 export type Phase = "development" | "validation" | "holdout" | "full";
 
@@ -52,7 +52,11 @@ export interface RunRow {
   drawdown_2x: number | null;
   total_net_2x: number | null;
   fill_check_passed: boolean | null;
+  /** A lead run's verdict on its frozen bar. */
+  lead_verdict?: LeadVerdict | null;
 }
+
+export type LeadVerdict = "pass" | "fail" | "too thin";
 
 /** One strategy folder: what its strategy.yaml declares and how its candidate did. */
 export interface StrategyInfo {
@@ -259,6 +263,8 @@ export interface RunDetail {
   targets?: Targets | null;
   equity?: { date: string[]; cum_net: number[]; cum_net_2x: number[] };
   histogram?: { counts: number[]; edges: number[] };
+  /** A lead run: decision 0017's net a trade at 2× slippage, as the server holds it. */
+  target_2x?: number;
 }
 
 export interface CompareStats {
@@ -357,7 +363,11 @@ export interface PeriodStats {
   drawdown: number | null;
   win_rate: number | null;
   median: number | null;
+  weekly_t?: number | null;
   spread_crossed: number | null;
+  /** A lead run's verdict on its frozen bar, and whether it passed but loses at 2×. */
+  verdict?: LeadVerdict | null;
+  fragile?: boolean;
 }
 
 /** One period a strategy's record names (holdout, search years...) and the run behind it. */
@@ -367,6 +377,7 @@ export interface Period {
   note: string | null;
   config: string;
   run_id: string | null;
+  kind?: RunKind | null;
   start?: string;
   end?: string;
   equity?: number;
@@ -423,6 +434,7 @@ export interface StrategyPageData {
   periods: Period[];
   has_report: boolean;
   has_hypothesis: boolean;
+  has_documents?: boolean;
 }
 
 export interface Trade {
@@ -436,6 +448,17 @@ export interface Trade {
   net_2x: number;
   exit_reason: string;
   tag: string;
+  /** The trade's return after costs: net over notional, or the run's own figure for a lead run. */
+  return?: number | null;
+}
+
+/** A run's trades. A lead run's are returns, not dollars (``dollars`` false), with the side the
+ *  rule trades; a finished run with no trades has none (``dollars`` null). */
+export interface TradeList {
+  count: number;
+  dollars?: boolean | null;
+  side?: "long" | "short" | null;
+  rows: Trade[];
 }
 
 export interface PaperPosition {
@@ -503,6 +526,12 @@ export interface LedgerSummary {
   set_aside_closed: number;
   set_aside_mean: number | null;
   borrow_recorded: number;
+  /** The after-hours long's fills: quotes found at the reading, their cost, opening crosses. */
+  quoted?: number;
+  quote_checked?: number;
+  ask_cost?: number | null;
+  cross?: number;
+  cross_checked?: number;
 }
 
 export interface LedgerHead {
@@ -511,7 +540,11 @@ export interface LedgerHead {
   title: string;
   strategy: string;
   side: "long" | "short";
+  /** "evening": read after results (the after-hours ledgers); "daily": read each session. */
+  layout?: "evening" | "daily";
   rule: string;
+  /** What the research measured for the alternative's cost, when it did (the long's ask). */
+  measured_cost?: number | null;
   alternative: string;
   benchmark: string | null;
   stake: number;
@@ -544,6 +577,10 @@ export interface LedgerRow {
   footprint?: number | null;
   volume_ratio?: number | null;
   stopped?: boolean;
+  ask?: number | null;
+  ask_cost?: number | null;
+  quoted?: boolean | null;
+  cross?: boolean | null;
 }
 
 export interface LedgerEvening {
@@ -787,9 +824,9 @@ export const api = {
   board: () => get<Board>("/api/board"),
   studies: () => get<StudyRow[]>("/api/studies"),
   strategy: (name: string) => get<StrategyPageData>(`/api/strategy/${encodeURIComponent(name)}`),
-  documents: (name: string) => get<{ report: string | null; hypothesis: string | null }>(`/api/strategy/${encodeURIComponent(name)}/documents`),
+  documents: (name: string) => get<StrategyDocuments>(`/api/strategy/${encodeURIComponent(name)}/documents`),
   paper: (name: string) => get<PaperSnapshot>(`/api/strategy/${encodeURIComponent(name)}/paper`),
-  trades: (runId: string) => get<{ count: number; rows: Trade[] }>(`/api/trades/${encodeURIComponent(runId)}`),
+  trades: (runId: string) => get<TradeList>(`/api/trades/${encodeURIComponent(runId)}`),
   ledgers: () => get<LedgerHead[]>("/api/ledgers"),
   data: () => get<DataCatalog>("/api/data"),
   stocks: (query: string) => get<StockHit[]>(`/api/stocks?q=${encodeURIComponent(query)}`),
@@ -800,4 +837,11 @@ export const api = {
   guide: (name: string) => get<{ name: string; text: string }>(`/api/guide/${encodeURIComponent(name)}`),
   screenAhead: (on: string) => get<ScreenAhead>(`/api/screen/ahead?on=${encodeURIComponent(on)}`),
   screen: (on?: string) => get<ScreenData>(`/api/screen${on ? `?on=${encodeURIComponent(on)}` : ""}`),
+};
+
+export type StrategyDocuments = {
+  report: string | null;
+  hypothesis: string | null;
+  /** HOLDOUT.md, FILLS.md, PAPER.md and any other plan written beside the report. */
+  others?: { name: string; label: string; text: string }[];
 };

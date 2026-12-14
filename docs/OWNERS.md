@@ -37,12 +37,12 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/stake_filings` | claude | 2026-11-17 | buying after a Schedule 13D (measured 2026-11-17; closed) |
 | `strategies/deal_spread` | claude | 2026-11-17 | takeover targets held to the close of the deal (measured 2026-11-17; closed) |
 | `strategies/etf_trend` | claude | 2026-11-17 | trend following across asset-class index funds |
-| `strategies/after_hours` | claude | 2026-11-17 | buying an earnings reaction in extended hours, small size (owner's idea) |
+| `strategies/after_hours` | claude | 2026-11-17 | buying an earnings reaction in extended hours, small size (owner's idea); short on paper since 2026-11-09; the long side passed its holdout run 2026-12-14 (+1.99% a trade, t 3.53), fills not yet confirmed |
 | `strategies/runner_close` | claude | 2026-11-17 | a stock that has run on the day, into the close and overnight (owner's observation) |
 | `strategies/night_bids` | claude | 2026-11-17 | resting buy orders below the close in after-hours, sold at the next open (owner's idea) |
 | `strategies/before_report` | claude | 2026-11-17 | buying ahead of results, chosen by the company's own record of reactions (owner asked for earlier entries) |
 | `strategies/read_across` | claude | 2026-11-17 | the unreported industry peers of a company that jumped on results (owner asked for earlier signals) |
-| `strategies/closing_bids` | claude | 2026-11-17 | limit-on-close buy orders under a stock pushed down in the last ten minutes, sold at the next open |
+| `strategies/closing_bids` | claude | 2026-11-17 | limit-on-close buy orders under a stock pushed down in the last ten minutes, sold at the next open; retired: the $2B+ cell failed its holdout run 2026-12-14 on the weekly t (1.32) |
 | `strategies/overnight_hold` | claude | 2026-11-17 | holding only overnight or only by day, by where a stock's gains have come (indicator of our own) |
 | `strategies/overnight_offering` | claude | 2026-11-17 | the first session after a company sells new shares overnight (prospectus filings) |
 | `strategies/lockup_end` | claude | 2026-11-17 | the weeks around an IPO's lockup end (insiders may first sell) |
@@ -75,7 +75,7 @@ To ask for a change in a lane you don't own, add a note under `docs/requests/`.
 | `strategies/big_prints` | claude | 2026-11-18 | quiet up days traded in unusually large pieces |
 | `strategies/seasonality` | claude | 2026-11-23 | closed: same-month seasonality, 4 cells, none passes (−0.29% to +0.03% a month) |
 | `strategies/asset_growth` | claude | 2026-11-23 | closed: slow asset growers, 4 cells, all lose after costs |
-| `strategies/premarket_fade` | claude | 2026-11-30 | closed: short at 09:28 a stock up 20% before the open (owner's idea); the dip exits lose all day and within ten minutes (81 trials), one hold-to-the-close cell is a lead |
+| `strategies/premarket_fade` | claude | 2026-11-30 | closed: short at 09:28 a stock up 20% before the open (owner's idea); the dip exits lose all day and within ten minutes (81 trials), one hold-to-the-close cell was a lead and failed its holdout run 2026-12-14 (t 1.09) |
 | `strategies/macd_minute` | claude | 2026-12-01 | closed: MACD crosses on one-minute bars (owner's idea), 6 cells, no edge before costs |
 | `strategies/earnings_gap_day` | claude | 2026-12-12 | closed: the same-day leg of an earnings gap, 4 cells on 2010–2016, none met the bar (best +0.40% a trade at 2×); test years not read |
 | `strategies/close_momentum` | claude | 2026-12-12 | closed: index funds from 15:30 to the close with the day's move; search bars not met, the one follow-up on 2013–2023 failed (−1.67 bp a trade at 2×) |

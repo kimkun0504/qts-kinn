@@ -15,6 +15,7 @@ import { StatStrip } from "../ui/StatStrip";
 import { BookPanel, bySector, Compare, FactorPanel, LuckPanel, MonthTable, SectorPanel, SignalPathPanel, SweepPanel } from "./Analytics";
 import { concentration } from "../../lib/years";
 import { RunNote } from "./RunNote";
+import { Skeleton, SkeletonRows } from "../ui/Skeleton";
 
 type Tab = "overview" | "stocks" | "trades" | "years" | "code";
 
@@ -339,7 +340,8 @@ function Trades({ runId, side, inside, ticker, onTicker }: { runId: string; side
           sort={sort}
           onSort={onSort}
           minWidth={1250}
-          empty={page ? "No trades match." : "Loading…"}
+          empty="No trades match."
+          loading={!page}
         />
       )}
       {total > limit && (
@@ -371,7 +373,7 @@ const yearColumns: Column<YearRow>[] = [
 
 function Years({ runId }: { runId: string }) {
   const { data } = useLoad(() => lab.years(runId), `years-${runId}`);
-  if (!data) return <p className="text-ink-2">Loading…</p>;
+  if (!data) return <Skeleton label="Loading the years…" stats={0} height={220} />;
   const bars = data.map((y) => ({ year: y.year, total: y.book_profit, months: 12, periods: ["all"] }));
   return (
     <div className="flex flex-col gap-5">
@@ -405,7 +407,7 @@ function Code({ runId, onRestoreCode, onUseSettings }: { runId: string; onRestor
           <CodeEditor value={data.code} readOnly label="The code this run used" />
         </div>
       ) : (
-        <p className="m-0 px-4 py-6 text-ink-2">Loading…</p>
+        <Skeleton label="Loading the code…" stats={0} height={420} padded />
       )}
     </Panel>
   );
@@ -605,7 +607,7 @@ export function RunResults({ detail, runs, selected, onSelect, onRestoreCode, on
       ) : active === "code" && detail ? (
         <Code runId={detail.run_id} onRestoreCode={onRestoreCode} onUseSettings={() => onUseSettings(detail)} />
       ) : !detail ? (
-        <p className="m-0 text-ink-2">Loading the run…</p>
+        <Skeleton label="Loading the run…" stats={6} height={320} />
       ) : !complete ? (
         isLive(detail.status.state) ? (
           <p className="m-0 text-ink-2">The results appear here when the run ends.</p>
@@ -618,7 +620,7 @@ export function RunResults({ detail, runs, selected, onSelect, onRestoreCode, on
         stocks ? (
           <Stocks stocks={stocks} inside={Boolean(complete.summary?.intraday)} onStock={openStock} />
         ) : (
-          <p className="text-ink-2">Loading…</p>
+          <SkeletonRows label="Loading the stocks…" rows={8} />
         )
       ) : active === "trades" ? (
         <Trades runId={complete.run_id} side={complete.summary?.settings?.entry.side ?? "long"} inside={Boolean(complete.summary?.intraday)} ticker={ticker} onTicker={setTicker} />
