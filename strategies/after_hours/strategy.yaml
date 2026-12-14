@@ -1,6 +1,6 @@
 name: after_hours
 kind: swing               # research script first; no runner yet
-status: holdout-passed     # the long side ($300M-$2B, up 5% to 15%, to the next open) passed its one holdout run 2026-12-14; fills not yet confirmed; see REPORT.md
+status: holdout-passed     # the long side ($300M-$2B, up 5% to 15%, to the next open) passed its one holdout run 2026-12-14; fill check re-priced it to +1.15% at 2x (FILLS.md); see REPORT.md
 engine: intraday
 universe: listed common stock, market value >= $50M, 20-day dollar volume >= $250k, traded outside regular hours after results
 family: after_hours
@@ -14,17 +14,22 @@ record:
   horizon: Overnight to 15 sessions
   verdict: passed_holdout
   label: "Long side passed the holdout"
-  result: "Long side, $300M to $2B up 5% to 15% after hours: holdout +1.99% a trade, t 3.53, 3 of 3 years"
+  result: "Long side, $300M to $2B up 5% to 15% after hours: holdout +1.99% a trade (t 3.53, 3 of 3 years); +1.15% at 2x after the measured fill cost"
   summary: >-
     The owner's idea. Half an hour after results released after the close, trade in
     after-hours at the worst price of the minute: buy a rise, or sell short a fall, and close
     at the next open or later.
+  periods:
+    - {key: holdout, config: holdout, label: "Holdout, long side", note: "Before the measured fill cost (+0.76% a trade); FILLS.md re-prices it"}
   weaknesses:
+    - "Fill check: buying in after hours cost +0.76% a trade over the price assumed, and one exit in nine had no opening cross. Re-priced, the holdout is +1.15% at 2x with a weekly t of 1.83."
+    - "On 2005 to 2023 the same cost leaves −0.05% a trade: $20,000 lost $2,227 against +$31,361 left in SPY. It lost 14% to 19% a year in 2020 to 2022 and moves with the market overnight (beta 1.4)."
     - Nothing passed both tests in 105 trials; every long cell lost in 2020 or 2021, the short side failed on steadiness since 2018.
     - Indicators of our own (pressure, hold) sorted the years to 2017 and not the years since; a resting order was no better than paying the minute's high.
-    - No after-hours quotes on disk, so the price a small order would get is assumed.
+    - The fill sample is 2015 to 2023 (200 entries); holdout-year fills are not measured.
     - Borrow and short-sale rules after hours at a retail broker are not checked; single shorts lost 20% to 35% overnight.
   waiting:
+    - "After-hours long: decide whether to paper-trade it (the re-priced holdout clears +1.0% at 2x; the 2005 to 2023 record does not). Its paper ledger runs with tools/owner/paper_after_hours.py."
     - "After-hours short (on paper since 2026-11-19): run tools/owner/paper_after_hours.py each morning after 09:35, and record what IBKR shows to borrow on each signal with --borrow."
   evidence:
     - {when: 2026-11-17, title: Long side, kind: found, text: "Up 5% to 15% after hours kept rising: +0.9% to the next open, +2.5% in 15 sessions (2010 to 2017). Five cells met the bar."}
@@ -32,6 +37,9 @@ record:
     - {when: 2026-11-17, title: Short side, kind: found, text: "$300M to $2B down 15% or more: +2.8% to the next open, +3.4% to the next close (2010 to 2017)."}
     - {when: 2026-11-17, title: Short side tested, kind: open, text: "2005 to 2009 passed (+3.0%, +4.4%). 2018 to 2022 positive every year (+1.6%, +2.1%) but the t misses. Not passed."}
     - {when: 2026-11-17, title: Indicators and a resting order, kind: failed, text: "Pressure and hold worked to 2017 only. A resting order fills on the weaker stocks. 49 more trials, nothing passed."}
+    - {when: 2026-12-14, title: Long side on the holdout, kind: passed, text: "+1.99% a trade on 522 (weekly t 3.53), all three years positive, +1.91% at 2x. Frozen plan in HOLDOUT.md."}
+    - {when: 2026-12-14, title: Fills in ticks, kind: open, text: "Entry +0.76% over the assumed price, opening cross 88.5%; re-priced the holdout is +1.15% a trade at 2x, weekly t 1.83."}
+    - {when: 2026-12-14, title: Against holding SPY, kind: failed, text: "2005 to 2023 with the measured cost: −0.05% a trade; $20,000 lost $2,227 against +$31,361 in SPY. Up in 2008, 2011 and 2018; lost 14% to 19% a year in 2020 to 2022."}
   studies:
     - {name: After-hours and premarket entries after results, when: 2026-11-17, trials: 40, result: "An overnight gain in 15 of 19 years, lost 2020 to 2022; large companies for 15 sessions a near miss", verdict: lead}
     - {name: Selling short after hours on a bad report, when: 2026-11-17, trials: 16, result: "Down 15%+, $300M to $2B: +1.6% to +3.0% overnight in every test year; t too low since 2018", verdict: lead}
@@ -52,3 +60,5 @@ record:
     - {name: The 2023 check (leads_2023), when: 2026-11-17, trials: 2, result: "Short +6.66% on 44 trades; the large-company long −0.85% (contradicted)", verdict: lead}
     - {name: The large-company cell hedged with SPY, when: 2026-11-17, trials: 2, result: "1.08% a trade, seven years of eight, weekly t 2.80: under the search bar", verdict: failed}
     - {name: The long side on the holdout, when: 2026-12-14, trials: 1, result: "+1.99% a trade on 522, weekly t 3.53, all three years positive; +1.91% at 2x", verdict: passed}
+    - {name: The long side's fills in ticks (FILLS.md), when: 2026-12-14, trials: 0, result: "Entry +0.76% over the assumed price, opening cross 88.5%: three of five bars missed; holdout re-priced to +1.23% (+1.15% at 2x, t 1.83)", verdict: note}
+    - {name: The long side against holding SPY (2005 to 2023), when: 2026-12-14, trials: 0, result: "−0.05% a trade after the measured fill cost; −$2,227 on $20,000 against +$31,361 in SPY; lost 2020 to 2022", verdict: note}

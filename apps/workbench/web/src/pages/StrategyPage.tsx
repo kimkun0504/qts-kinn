@@ -36,7 +36,7 @@ export function StrategyPage({ name, tab, runs, onTab, onBack }: StrategyPagePro
     { key: "results", label: "Results" },
     ...(data.periods.some((p) => p.run_id) ? [{ key: "trades", label: "Trades" }] : []),
     ...(record.paper || ledger ? [{ key: "paper", label: "Paper book" }] : []),
-    ...(data.has_report || data.has_hypothesis ? [{ key: "report", label: "Report" }] : []),
+    ...(data.has_report || data.has_hypothesis || data.has_documents ? [{ key: "report", label: "Report" }] : []),
     { key: "studies", label: `Studies ${data.studies.length}` },
     { key: "runs", label: `Runs ${mine.length}` },
   ];
@@ -166,12 +166,23 @@ function Results({ data }: { data: StrategyPageData }) {
 function PeriodStats({ period }: { period: Period }) {
   const s = period.stats;
   if (!s) return null;
+  if (s.total == null && s.sharpe == null) {
+    // A lead run measures returns a trade against a frozen bar; it keeps no account.
+    return (
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Stat label="Net a trade" value={pct(s.net)} note={`${pct(s.net_2x)} at double cost`} />
+        <Stat label="Weekly t" value={num(s.weekly_t)} note="mean of weekly means over its error" />
+        <Stat label="Winners" value={plainPct(s.win_rate)} note={`median ${pct(s.median, 1)}`} />
+        <Stat label="Trades" value={int(s.trades)} />
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
       <Stat label="Net a trade" value={pct(s.net)} note={`${pct(s.net_2x)} at double cost`} />
       <Stat label="Profit" value={dollars(s.total)} note={period.equity ? `on ${dollars(period.equity)}` : undefined} />
       <Stat label="Sharpe" value={num(s.sharpe)} note={`${num(s.sharpe_2x)} at double cost`} />
-      <Stat label="Worst drawdown" value={dollars(Math.abs(s.drawdown ?? 0))} note="marked daily" />
+      <Stat label="Worst drawdown" value={s.drawdown == null ? "—" : dollars(Math.abs(s.drawdown))} note="marked daily" />
       <Stat label="Winners" value={plainPct(s.win_rate)} note={`median ${pct(s.median, 1)}`} />
       <Stat label="Trades" value={int(s.trades)} note={s.signals != null ? `${int(s.signals)} signals` : undefined} />
     </div>
@@ -303,8 +314,21 @@ function EvidenceCard({ evidence }: { evidence: Evidence[] }) {
 
 /** Where the profit comes from: how many win, how large the two sides are, and each trade
  *  by date. */
-function TradeSummary({ rows }: { rows: Trade[] }) {
-  const returns = rows.filter((t) => t.notional > 0).map((t) => t.net / t.notional);
+const tradeReturn = (t: Trade) => t.return ?? (t.notional > 0 ? t.net / t.notional : null);
+
+const EXITS: Record<string, string> = {
+  time: "Held to the end",
+  target: "Target",
+  stop: "Stop",
+  flatten: "Closed at the day's end",
+  auction: "Closing auction",
+  forced: "Stopped trading",
+  next_open: "Next open",
+};
+
+function TradeSummary({ rows, inDollars }: { rows: Trade[]; inDollars: boolean }) {
+  const priced = rows.filter((t) => tradeReturn(t) !== null);
+  const returns = priced.map((t) => tradeReturn(t) as number);
   if (returns.length < 5) return null;
   const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
   const wins = returns.filter((r) => r > 0);
@@ -321,7 +345,11 @@ function TradeSummary({ rows }: { rows: Trade[] }) {
         <Stat label="Average loser" value={pct(mean(losses), 1)} />
         <Stat label="Best trade" value={pct(Math.max(...returns), 0)} />
         <Stat label="Worst trade" value={pct(Math.min(...returns), 0)} />
-        <Stat label="Best tenth of trades" value={dollars(best)} note={total - best < 0 ? `the rest lost ${dollars(best - total)}` : `${plainPct(best / (total || 1))} of the profit`} />
+        {inDollars ? (
+          <Stat label="Best tenth of trades" value={dollars(best)} note={total - best < 0 ? `the rest lost ${dollars(best - total)}` : `${plainPct(best / (total || 1))} of the profit`} />
+        ) : (
+          <Stat label="Average trade" value={pct(mean(returns), 2)} note="after costs" />
+        )}
       </div>
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
         <div className="flex flex-col gap-2">
@@ -330,7 +358,7 @@ function TradeSummary({ rows }: { rows: Trade[] }) {
         </div>
         <div className="flex flex-col gap-2">
           <h3 className="m-0 text-[13px] font-semibold text-ink-2">Each trade, by the day it closed</h3>
-          <TradeDots dots={rows.filter((t) => t.notional > 0).map((t) => ({ day: t.day, symbol: t.symbol, value: t.net / t.notional }))} />
+          <TradeDots dots={priced.map((t) => ({ day: t.day, symbol: t.symbol, value: tradeReturn(t) as number }))} />
         </div>
       </div>
     </div>
@@ -370,34 +398,35 @@ function Trades({ periods }: { periods: Period[] }) {
         <p className="m-0 text-ink-2">Loading the trades…</p>
       ) : (
         <>
-          <TradeSummary rows={data.rows} />
+          <TradeSummary rows={data.rows} inDollars={data.dollars !== false} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
                 <tr className="text-[13px] text-ink-3">
-                  <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">Sold</th>
+                  <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">{data.dollars === false ? "Bought" : "Sold"}</th>
                   <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">Stock</th>
-                  <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Shares</th>
+                  {data.dollars !== false && <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Shares</th>}
                   <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Bought at</th>
-                  <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Sold at</th>
+                  {data.dollars !== false && <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Sold at</th>}
                   <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Return</th>
-                  <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Net</th>
+                  {data.dollars !== false && <th scope="col" className="border-b border-line px-3 py-2 text-right font-semibold">Net</th>}
                   <th scope="col" className="border-b border-line px-3 py-2 text-left font-semibold">Exit</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((t, i) => {
-                  const r = t.notional ? t.net / t.notional : null;
+                  const r = tradeReturn(t);
+                  const tone = (r ?? t.net) < 0 ? "text-neg" : "text-pos";
                   return (
                     <tr key={`${t.day}-${t.symbol}-${i}`}>
                       <td className="border-b border-line-soft px-3 py-2 whitespace-nowrap text-ink-2">{day(t.day)}</td>
                       <td className="border-b border-line-soft px-3 py-2 font-semibold">{t.symbol}</td>
-                      <td className="border-b border-line-soft px-3 py-2 text-right">{int(t.quantity)}</td>
+                      {data.dollars !== false && <td className="border-b border-line-soft px-3 py-2 text-right">{int(t.quantity)}</td>}
                       <td className="border-b border-line-soft px-3 py-2 text-right">{num(t.entry_price)}</td>
-                      <td className="border-b border-line-soft px-3 py-2 text-right">{num(t.exit_price)}</td>
-                      <td className={`border-b border-line-soft px-3 py-2 text-right ${t.net < 0 ? "text-neg" : "text-pos"}`}>{pct(r, 1)}</td>
-                      <td className={`border-b border-line-soft px-3 py-2 text-right ${t.net < 0 ? "text-neg" : "text-pos"}`}>{money(t.net)}</td>
-                      <td className="border-b border-line-soft px-3 py-2 text-ink-2">{t.exit_reason === "time" ? "Held to the end" : "Stopped trading"}</td>
+                      {data.dollars !== false && <td className="border-b border-line-soft px-3 py-2 text-right">{num(t.exit_price)}</td>}
+                      <td className={`border-b border-line-soft px-3 py-2 text-right ${tone}`}>{pct(r, 1)}</td>
+                      {data.dollars !== false && <td className={`border-b border-line-soft px-3 py-2 text-right ${tone}`}>{money(t.net)}</td>}
+                      <td className="border-b border-line-soft px-3 py-2 text-ink-2">{EXITS[t.exit_reason] ?? t.exit_reason ?? "—"}</td>
                     </tr>
                   );
                 })}
@@ -468,28 +497,33 @@ export function Paper({ name }: { name: string }) {
 
 function Documents({ name }: { name: string }) {
   const { data } = useLoad(() => api.documents(name), name);
-  const [which, setWhich] = useState<"report" | "hypothesis">("report");
+  const [which, setWhich] = useState("report");
   if (!data) return <p className="text-ink-2">Loading the report…</p>;
-  const shown = which === "report" && data.report ? data.report : (data.hypothesis ?? data.report ?? "");
-  const both = Boolean(data.report && data.hypothesis);
+  const choices = [
+    ...(data.report ? [{ key: "report", label: "Report", text: data.report }] : []),
+    ...(data.hypothesis ? [{ key: "hypothesis", label: "Plan and its dated changes", text: data.hypothesis }] : []),
+    ...(data.others ?? []).map((doc) => ({ key: doc.name, label: doc.label, text: doc.text })),
+  ];
+  if (!choices.length) return <EmptyState title="No report">This idea has no report or plan written yet.</EmptyState>;
+  const shown = choices.find((c) => c.key === which) ?? choices[0];
   return (
     <Card>
-      {both && (
-        <div role="group" aria-label="Document" className="flex gap-0.5 self-start rounded-lg bg-raised p-[3px]">
-          {(["report", "hypothesis"] as const).map((key) => (
+      {choices.length > 1 && (
+        <div role="group" aria-label="Document" className="flex flex-wrap gap-0.5 self-start rounded-lg bg-raised p-[3px]">
+          {choices.map((choice) => (
             <button
-              key={key}
+              key={choice.key}
               type="button"
-              aria-pressed={which === key}
-              onClick={() => setWhich(key)}
-              className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${which === key ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"}`}
+              aria-pressed={shown.key === choice.key}
+              onClick={() => setWhich(choice.key)}
+              className={`min-h-9 cursor-pointer rounded-md px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent ${shown.key === choice.key ? "bg-surface text-ink shadow-[0_0_0_1px_var(--line)]" : "text-ink-2 hover:text-ink"}`}
             >
-              {key === "report" ? "Report" : "Plan and its dated changes"}
+              {choice.label}
             </button>
           ))}
         </div>
       )}
-      <Markdown text={shown} />
+      <Markdown text={shown.text} />
     </Card>
   );
 }

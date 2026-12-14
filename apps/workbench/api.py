@@ -134,6 +134,16 @@ def list_runs(runs_dir: Path) -> list[dict]:
                 net_2x=two.get("annual_return"), gross=None, sharpe=one.get("sharpe"),
                 total_net=one.get("total_net"), t_stat_2x=two.get("t_stat_daily"),
             )  # fmt: skip
+        elif kind == "lead":
+            # A lead run (kinn lead) measures returns a trade against a frozen bar; it has no
+            # account, so no Sharpe, drawdown or dollar total, and the 0017 targets do not apply.
+            m = _load(run_dir / "metrics.json") or {}
+            one, two = m.get("slippage_1x", {}), m.get("slippage_2x", {})
+            row.update(
+                trades=m.get("trades"), net_1x=one.get("mean_return"),
+                net_2x=two.get("mean_return"), gross=None, sharpe=None, total_net=None,
+                t_stat_2x=two.get("weekly_t"), lead_verdict=m.get("verdict"),
+            )  # fmt: skip
         else:
             m = _load(run_dir / "metrics.json") or {}
             one, two = m.get("slippage_1x", {}), m.get("slippage_2x", {})
@@ -200,14 +210,27 @@ def run_detail(runs_dir: Path, run_id: str) -> dict | None:
     if manifest.get("kind") == "book":
         out.update(_book_detail(run_dir))
     if (run_dir / "trades.parquet").exists():
-        trades = pq.read_table(run_dir / "trades.parquet", columns=["net", "notional"]).to_pydict()
-        returns = np.array(trades["net"]) / np.array(trades["notional"]) if trades["net"] else []
+        returns = _trade_returns(run_dir / "trades.parquet")
         if len(returns) >= 5:
             low, high = np.percentile(returns, [1, 99])
             if high > low:
                 counts, edges = np.histogram(np.clip(returns, low, high), bins=40)
                 out["histogram"] = {"counts": counts.tolist(), "edges": edges.tolist()}
     return out
+
+
+def _trade_returns(path: Path) -> np.ndarray:
+    """Each trade's return after costs: net over notional, or net itself where the run records
+    returns (a lead run has no notional)."""
+    names = pq.read_schema(path).names
+    if "net" not in names:
+        return np.array([])
+    if "notional" not in names:
+        net = pq.read_table(path, columns=["net"]).column("net").to_numpy(zero_copy_only=False)
+        return net[~np.isnan(net)]
+    table = pq.read_table(path, columns=["net", "notional"]).to_pydict()
+    pairs = zip(table["net"], table["notional"], strict=True)
+    return np.array([n / v for n, v in pairs if n is not None and v])
 
 
 def _book_detail(run_dir: Path) -> dict:

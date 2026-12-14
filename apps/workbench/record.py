@@ -39,9 +39,37 @@ def _declared(strategies_dir: Path) -> dict[str, dict]:
         if path.parent.name.startswith("_"):
             continue
         try:
-            out[path.parent.name] = yaml.safe_load(path.read_text()) or {}
-        except yaml.YAMLError:
-            out[path.parent.name] = {}
+            meta = yaml.safe_load(path.read_text()) or {}
+        except yaml.YAMLError as error:
+            # Shown on the board, so a broken file is seen rather than an idea going missing.
+            mark = getattr(error, "problem_mark", None)
+            where = f" (line {mark.line + 1})" if mark else ""
+            meta = {"record": {"summary": f"strategy.yaml could not be read{where}: fix the YAML."}}
+        record = meta.get("record")
+        if isinstance(record, dict):
+            for key in TEXT_LISTS:
+                if key in record:
+                    record[key] = _texts(record[key])
+        out[path.parent.name] = meta
+    return out
+
+
+# Lists of plain sentences in a record. A sentence with ": " in it and no quotes is read by YAML
+# as a one-key mapping; it is turned back into the sentence, so the page shows it as written.
+TEXT_LISTS = ("weaknesses", "waiting")
+
+
+def _texts(items) -> list[str]:
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        items = [items]
+    out = []
+    for item in items:
+        if isinstance(item, dict):
+            out.extend(f"{k}: {v}" if v is not None else str(k) for k, v in item.items())
+        elif item is not None:
+            out.append(str(item))
     return out
 
 
@@ -170,14 +198,16 @@ def _period(runs_dir: Path, manifests: list[dict], strategy: str, spec: dict) ->
             "trades": metrics.get("trades"),
             "signals": (metrics.get("counts") or {}).get("signals"),
             "net": one.get("mean_return"), "net_2x": two.get("mean_return"),
+            "weekly_t": one.get("weekly_t"),
             "total": one.get("total_net"), "total_2x": two.get("total_net"),
             "sharpe": one.get("sharpe"), "sharpe_2x": two.get("sharpe"),
             "drawdown": marked.get("max_drawdown", one.get("max_drawdown")),
-            "win_rate": one.get("win_rate"), "median": one.get("median_return"),
+            "win_rate": one.get("win_rate", one.get("wins")),  # a lead run: wins is a share
+            "median": one.get("median_return", one.get("median")),
             "spread_crossed": (metrics.get("swing") or {}).get("spread_crossed_mean_return"),
         },
     )  # fmt: skip
-    if spec.get("key") == "holdout" and two:
+    if spec.get("key") == "holdout" and two and manifest.get("kind") != "lead":
         out["targets"] = targets.check(metrics)
     return out
 
@@ -206,6 +236,7 @@ def strategy_page(runs_dir: Path, strategies_dir: Path, name: str) -> dict | Non
         "periods": periods,
         "has_report": (folder / "REPORT.md").exists(),
         "has_hypothesis": (folder / "HYPOTHESIS.md").exists(),
+        "has_documents": bool(_other_documents(folder)),
     }, default=str))  # fmt: skip
 
 
@@ -213,11 +244,32 @@ def documents(strategies_dir: Path, name: str) -> dict | None:
     """The strategy's written report and plan, as markdown text."""
     if not NAME.match(name) or not (strategies_dir / name / "strategy.yaml").exists():
         return None
-    out = {}
+    folder = strategies_dir / name
+    out: dict = {}
     for key, filename in (("report", "REPORT.md"), ("hypothesis", "HYPOTHESIS.md")):
-        path = strategies_dir / name / filename
+        path = folder / filename
         out[key] = path.read_text() if path.exists() else None
+    out["others"] = [
+        {"name": path.name, "label": _document_label(path.stem), "text": path.read_text()}
+        for path in _other_documents(folder)
+    ]
     return out
+
+
+# The plans and checks written beside the report, in the order a reader meets them.
+DOCUMENT_LABELS = {"HOLDOUT": "Holdout plan", "FILLS": "Fill check", "PAPER": "Paper test"}
+MAIN_DOCUMENTS = {"REPORT.md", "HYPOTHESIS.md"}
+
+
+def _other_documents(folder: Path) -> list[Path]:
+    found = [p for p in folder.glob("*.md") if p.is_file() and p.name not in MAIN_DOCUMENTS]
+    order = list(DOCUMENT_LABELS)
+    return sorted(found, key=lambda p: (order.index(p.stem) if p.stem in order else len(order),
+                                        p.name))  # fmt: skip
+
+
+def _document_label(stem: str) -> str:
+    return DOCUMENT_LABELS.get(stem) or stem.replace("_", " ").capitalize()
 
 
 def trades(runs_dir: Path, run_id: str) -> dict | None:
@@ -229,9 +281,22 @@ def trades(runs_dir: Path, run_id: str) -> dict | None:
     columns = ["day", "symbol", "quantity", "entry_price", "exit_price", "notional", "net",
                "net_2x", "exit_reason", "tag"]  # fmt: skip
     table = pq.read_table(path)
-    table = table.select([c for c in columns if c in table.column_names])
-    rows = sorted(table.to_pylist(), key=lambda r: (str(r["day"]), r["symbol"]), reverse=True)
-    return json.loads(json.dumps({"count": len(rows), "rows": rows[:MAX_TRADES]}, default=str))
+    # A lead run records each trade's return, not dollars: no notional, net is a fraction.
+    dollars = "notional" in table.column_names
+    keep = [*columns, "paid"] if not dollars else columns
+    table = table.select([c for c in keep if c in table.column_names])
+    rows = table.to_pylist()
+    for row in rows:
+        if dollars:
+            row["return"] = row["net"] / row["notional"] if row.get("notional") else None
+        else:
+            row["return"] = row.pop("net", None)
+            row["return_2x"] = row.pop("net_2x", None)
+            row["entry_price"] = row.pop("paid", None)
+            row["exit_reason"] = "next_open"
+    rows.sort(key=lambda r: (str(r["day"]), r["symbol"]), reverse=True)
+    out = {"count": len(rows), "dollars": dollars, "rows": rows[:MAX_TRADES]}
+    return json.loads(json.dumps(out, default=str))
 
 
 def _held_from_page(page: str) -> dict[str, float]:

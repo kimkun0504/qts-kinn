@@ -20,11 +20,11 @@ record:
     limit-on-close buy order a few percent under the 15:49 price is filled only when a stock
     is pushed down into the close, and is sold at the next open.
   weaknesses:
-    - Failed the weekly t in both tests (0.33 and 1.37): four fifths of those fills are in 2008 and 2020, when whole weeks win or lose together.
+    - "Failed the weekly t in both tests (0.33 and 1.37): four fifths of those fills are in 2008 and 2020, when whole weeks win or lose together."
     - About 20 trades in a quiet year; in crisis years most of the gain is the market's own overnight rebound.
     - A limit-on-close order in every large stock cannot be funded by a small account, and buying after the close instead does not hold up outside 2010 to 2017.
-  waiting:
-    - "Closing-auction lead: say whether to follow it on paper in the nightly run."
+  periods:
+    - {key: holdout, config: holdout, label: "Holdout, $2B+ cell"}
   evidence:
     - {when: 2026-11-17, title: 18 cells on 2010 to 2017, kind: found, text: "Every cell positive. $2B+ at 2%: +1.28% a night on 173 fills, weekly t 3.30, eight years of eight."}
     - {when: 2026-11-17, title: Tested, kind: failed, text: "2005 to 2009 +1.51%, 2018 to 2022 +1.35%, four years of five each, weekly t 0.33 and 1.37. Not passed."}

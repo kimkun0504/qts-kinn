@@ -155,7 +155,18 @@ def test_studies_documents_and_trades(world):
         ("Holdout run", "drift", 1), ("Exits", "drift", 23), ("Grid", "search", 12000)
     ]  # fmt: skip
     documents = record.documents(strategies, "drift")
-    assert documents == {"report": "# Drift\n\nIt works.\n", "hypothesis": None}
+    assert documents == {"report": "# Drift\n\nIt works.\n", "hypothesis": None, "others": []}
+    (strategies / "drift" / "PAPER.md").write_text("# Paper\n")
+    (strategies / "drift" / "FILLS.md").write_text("# Fills\n")
+    (strategies / "drift" / "notes_2026.md").write_text("# Notes\n")
+    (strategies / "drift" / "HOLDOUT.md").write_text("# Holdout\n")
+    others = record.documents(strategies, "drift")["others"]
+    assert [(d["name"], d["label"]) for d in others] == [
+        ("HOLDOUT.md", "Holdout plan"), ("FILLS.md", "Fill check"), ("PAPER.md", "Paper test"),
+        ("notes_2026.md", "Notes 2026"),
+    ]  # fmt: skip
+    assert others[1]["text"] == "# Fills\n"
+    assert record.strategy_page(runs, strategies, "drift")["has_documents"] is True
     assert record.documents(strategies, "..") is None
     trades = record.trades(runs, "r1_holdout")
     assert trades["count"] == 2 and trades["rows"][0]["symbol"] == "BBB"  # newest first
@@ -204,3 +215,21 @@ def test_the_paper_ledger_is_read_from_its_snapshot_or_rebuilt_from_an_older_led
     assert record.paper(tmp_path, books, 15)["schema"] == "paper-snapshot-0"
     (tmp_path / "snapshot.json").write_text("{half")
     assert record.paper(tmp_path, books, 15)["schema"] == "paper-snapshot-0"
+
+
+def test_a_sentence_yaml_reads_as_a_mapping_is_shown_as_written(tmp_path):
+    folder = tmp_path / "strategies" / "colon"
+    folder.mkdir(parents=True)
+    (folder / "strategy.yaml").write_text(
+        "name: colon\nrecord:\n  title: Colon\n  weaknesses:\n"
+        "    - Failed the t (0.3): most fills in 2008.\n    - plain\n  waiting: one line\n"
+    )
+    (tmp_path / "strategies" / "broken").mkdir()
+    (tmp_path / "strategies" / "broken" / "strategy.yaml").write_text("record: [unclosed\n")
+    declared = record._declared(tmp_path / "strategies")
+    assert declared["colon"]["record"]["weaknesses"] == [
+        "Failed the t (0.3): most fills in 2008.",
+        "plain",
+    ]
+    assert declared["colon"]["record"]["waiting"] == ["one line"]
+    assert "could not be read (line" in declared["broken"]["record"]["summary"]

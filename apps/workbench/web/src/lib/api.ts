@@ -1,6 +1,6 @@
 import type { Stat } from "./format";
 
-export type RunKind = "backtest" | "event_study" | "tick_study" | "book" | "fill_check" | "swing";
+export type RunKind = "backtest" | "event_study" | "tick_study" | "book" | "fill_check" | "swing" | "lead";
 /** Which research period a run covers. Searches happen on development; validation is run once. */
 export type Phase = "development" | "validation" | "holdout" | "full";
 
@@ -357,6 +357,7 @@ export interface PeriodStats {
   drawdown: number | null;
   win_rate: number | null;
   median: number | null;
+    weekly_t?: number | null;
   spread_crossed: number | null;
 }
 
@@ -423,6 +424,7 @@ export interface StrategyPageData {
   periods: Period[];
   has_report: boolean;
   has_hypothesis: boolean;
+  has_documents?: boolean;
 }
 
 export interface Trade {
@@ -436,6 +438,8 @@ export interface Trade {
   net_2x: number;
   exit_reason: string;
   tag: string;
+  /** The trade's return after costs: net over notional, or the run's own figure for a lead run. */
+  return?: number | null;
 }
 
 export interface PaperPosition {
@@ -787,9 +791,9 @@ export const api = {
   board: () => get<Board>("/api/board"),
   studies: () => get<StudyRow[]>("/api/studies"),
   strategy: (name: string) => get<StrategyPageData>(`/api/strategy/${encodeURIComponent(name)}`),
-  documents: (name: string) => get<{ report: string | null; hypothesis: string | null }>(`/api/strategy/${encodeURIComponent(name)}/documents`),
+  documents: (name: string) => get<StrategyDocuments>(`/api/strategy/${encodeURIComponent(name)}/documents`),
   paper: (name: string) => get<PaperSnapshot>(`/api/strategy/${encodeURIComponent(name)}/paper`),
-  trades: (runId: string) => get<{ count: number; rows: Trade[] }>(`/api/trades/${encodeURIComponent(runId)}`),
+  trades: (runId: string) => get<{ count: number; dollars?: boolean; rows: Trade[] }>(`/api/trades/${encodeURIComponent(runId)}`),
   ledgers: () => get<LedgerHead[]>("/api/ledgers"),
   data: () => get<DataCatalog>("/api/data"),
   stocks: (query: string) => get<StockHit[]>(`/api/stocks?q=${encodeURIComponent(query)}`),
@@ -800,4 +804,11 @@ export const api = {
   guide: (name: string) => get<{ name: string; text: string }>(`/api/guide/${encodeURIComponent(name)}`),
   screenAhead: (on: string) => get<ScreenAhead>(`/api/screen/ahead?on=${encodeURIComponent(on)}`),
   screen: (on?: string) => get<ScreenData>(`/api/screen${on ? `?on=${encodeURIComponent(on)}` : ""}`),
+};
+
+export type StrategyDocuments = {
+  report: string | null;
+  hypothesis: string | null;
+  /** HOLDOUT.md, FILLS.md, PAPER.md and any other plan written beside the report. */
+  others?: { name: string; label: string; text: string }[];
 };

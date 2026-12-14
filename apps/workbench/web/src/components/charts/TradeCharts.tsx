@@ -1,12 +1,20 @@
 import { pct, plainPct } from "../../lib/format";
 
-const STEP = 0.1;
-const LOW = -0.4;
-const HIGH = 1.0;
+/** Two frames: the wide one for trades held for weeks, a narrow one when nearly every trade is
+ *  within -20% to +30% (an overnight or same-day rule), so its returns are not one or two bars. */
+const WIDE = { step: 0.1, low: -0.4, high: 1.0, floor: -0.6, ceiling: 1.5, ticks: [-0.5, 0, 0.5, 1, 1.5] };
+const NARROW = { step: 0.02, low: -0.2, high: 0.3, floor: -0.3, ceiling: 0.35, ticks: [-0.2, -0.1, 0, 0.1, 0.2, 0.3] };
+
+export function frameFor(returns: number[]) {
+  if (!returns.length) return WIDE;
+  const inside = returns.filter((r) => r >= NARROW.low && r <= NARROW.high).length;
+  return inside / returns.length >= 0.95 ? NARROW : WIDE;
+}
 
 /** How many trades ended in each band of return, losses on the left of the zero line. The
  *  bands at either end hold everything beyond them. Hover a bar for its count. */
 export function ReturnBars({ returns }: { returns: number[] }) {
+  const { step: STEP, low: LOW, high: HIGH } = frameFor(returns);
   const bands = Math.round((HIGH - LOW) / STEP) + 2;
   const counts = new Array<number>(bands).fill(0);
   for (const r of returns) counts[Math.min(bands - 1, Math.max(0, Math.floor((r - LOW) / STEP + 1e-9) + 1))] += 1;
@@ -15,7 +23,7 @@ export function ReturnBars({ returns }: { returns: number[] }) {
   const name = (k: number) =>
     k === 0 ? `worse than ${plainPct(LOW)}` : k === bands - 1 ? `more than ${pct(HIGH, 0)}` : `${pct(from(k), 0)} to ${pct(from(k) + STEP, 0)}`;
   const zero = Math.round(-LOW / STEP) + 1; // the first band of gains
-  const labels: Record<number, string> = { 0: `< ${pct(LOW, 0)}`, [zero]: "0%", [zero + 5]: "+50%", [bands - 1]: `> ${pct(HIGH, 0)}` };
+  const labels: Record<number, string> = { 0: `< ${pct(LOW, 0)}`, [zero]: "0%", [zero + 5]: pct(5 * STEP, 0), [bands - 1]: `> ${pct(HIGH, 0)}` };
   return (
     <div>
       <div role="img" aria-label={`Trades by return: ${returns.filter((r) => r > 0).length} gains and ${returns.filter((r) => r <= 0).length} losses`} className="flex h-[170px] items-end gap-[2px]">
@@ -42,14 +50,11 @@ export interface Dot {
   value: number; // its return
 }
 
-const FLOOR = -0.6;
-const CEILING = 1.5;
-const TICKS = [-0.5, 0, 0.5, 1, 1.5];
-
 /** Every trade as a dot at the day it closed and the return it made. Returns beyond the
  *  frame are drawn on its edge. Hover a dot for the stock and the figure. */
 export function TradeDots({ dots }: { dots: Dot[] }) {
   if (dots.length < 2) return null;
+  const { floor: FLOOR, ceiling: CEILING, ticks: TICKS } = frameFor(dots.map((d) => d.value));
   const times = dots.map((d) => Date.parse(d.day));
   const first = Math.min(...times);
   const last = Math.max(...times);

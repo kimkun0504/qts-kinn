@@ -15,6 +15,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack);
+    if (isStaleChunk(error) && reloadOnce()) window.location.reload();
   }
 
   render() {
@@ -28,5 +29,25 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         </span>
       </EmptyState>
     );
+  }
+}
+
+/** After the Workbench is rebuilt, an open page asks for a file the new build renamed. That is
+ *  not a bug in the page: reload it to pick up the new build. */
+export function isStaleChunk(error: Error): boolean {
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message);
+}
+
+const RELOADED = "kinn.reloaded-for-build";
+
+/** True at most once in half a minute, so a file that is truly missing cannot reload forever. */
+export function reloadOnce(now = Date.now(), storage: Pick<Storage, "getItem" | "setItem"> = window.sessionStorage): boolean {
+  try {
+    const last = Number(storage.getItem(RELOADED) ?? 0);
+    if (now - last < 30_000) return false;
+    storage.setItem(RELOADED, String(now));
+    return true;
+  } catch {
+    return false;
   }
 }
