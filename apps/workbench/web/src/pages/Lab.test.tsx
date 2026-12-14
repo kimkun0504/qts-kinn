@@ -219,7 +219,7 @@ describe("the Lab", () => {
     fireEvent.click(screen.getByText("close", { selector: "code" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy data.close" }));
     expect(writeText).toHaveBeenCalledWith("data.close");
-    expect(screen.getByRole("status").textContent).toBe("Copied data.close");
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Copied data.close");
     expect(editor.textContent).toBe(before);
   });
 

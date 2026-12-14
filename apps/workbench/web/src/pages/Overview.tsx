@@ -12,6 +12,7 @@ import type { Family, RunRow, StrategyInfo } from "../lib/api";
 import { DASHES, SERIES } from "../lib/colors";
 import { int, money, num, pct } from "../lib/format";
 import { useRun } from "../lib/useRun";
+import { Skeleton } from "../components/ui/Skeleton";
 
 interface OverviewProps {
   runs: RunRow[];
@@ -102,7 +103,7 @@ export function Overview({ runs, families, strategies, onOpen }: OverviewProps) 
               ]}
             />
           ) : (
-            <PanelNote>{featured ? "Loading the run…" : "No finished backtest yet."}</PanelNote>
+            featured ? <Skeleton label="Loading the run…" stats={0} height={240} padded /> : <PanelNote>No finished backtest yet.</PanelNote>
           )}
         </Panel>
         <Panel

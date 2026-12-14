@@ -26,6 +26,7 @@ import {
   type Template,
 } from "../lib/lab";
 import { base as baseSettings, changed, type Draft, EMPTY_DRAFT, fromSettings, toPatch, toSweep } from "../lib/labSettings";
+import { Skeleton } from "../components/ui/Skeleton";
 
 interface LabProps {
   name?: string;
@@ -897,7 +898,7 @@ export function Lab({ name, runId, onOpen }: LabProps) {
   };
 
   if (!meta || !algorithms) {
-    return message ? <EmptyState title="The Lab is not available">{message}</EmptyState> : <p className="text-ink-2">Loading the Lab…</p>;
+    return message ? <EmptyState title="The Lab is not available">{message}</EmptyState> : <Skeleton label="Loading the Lab…" stats={0} height={480} />;
   }
   if (name === "library" && runId) return <ModuleWorkspace key={runId} module={runId} meta={meta} onOpen={onOpen} onChanged={refresh} />;
   if (name && name !== "library") return <Workspace key={name} name={name} runId={runId} meta={meta} onOpen={onOpen} onChanged={refresh} />;

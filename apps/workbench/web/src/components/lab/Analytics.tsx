@@ -9,6 +9,7 @@ import { DivergingBars } from "../charts/DivergingBars";
 import { LineChart } from "../charts/LineChart";
 import { Panel, PanelNote } from "../ui/Panel";
 import { Segmented } from "../ui/Segmented";
+import { Skeleton, SkeletonRows } from "../ui/Skeleton";
 
 type BookView = "profit" | "drawdown" | "sharpe" | "positions";
 
@@ -41,7 +42,7 @@ export function BookPanel({ summary, equity }: { summary: Summary; equity: Equit
   if (!equity) {
     return (
       <Panel title={title} aside={aside}>
-        <p className="m-0 px-4 py-6 text-ink-2">Loading the curve…</p>
+        <Skeleton label="Loading the curve…" stats={0} height={300} padded />
       </Panel>
     );
   }
@@ -438,7 +439,7 @@ export function Compare({ detail, runs }: { detail: RunDetail; runs: CompareRun[
         </select>
       </div>
       {!a || !b ? (
-        <Panel padded>{them && !them.summary ? "That run has no results to compare." : "Loading…"}</Panel>
+        <Panel padded>{them && !them.summary ? "That run has no results to compare." : <Skeleton label="Loading the other run…" height={240} />}</Panel>
       ) : (
         <>
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -517,7 +518,7 @@ export function Compare({ detail, runs }: { detail: RunDetail; runs: CompareRun[
           )}
           <Panel title="Code" aside={diff && diff.length ? "what changed from the other run to this one" : undefined}>
             {!diff ? (
-              <PanelNote>Loading…</PanelNote>
+              <SkeletonRows label="Loading the code…" rows={5} padded />
             ) : diff.length === 0 ? (
               <PanelNote>The same code.</PanelNote>
             ) : (

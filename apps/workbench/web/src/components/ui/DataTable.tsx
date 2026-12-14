@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { isNegative } from "../../lib/format";
+import { SkeletonRows } from "./Skeleton";
 
 export interface Column<Row> {
   key: string;
@@ -28,6 +29,8 @@ interface DataTableProps<Row> {
   onRowClick?: (row: Row) => void;
   selectedKey?: string | null;
   empty?: string;
+  /** The rows are still coming: lines in their place, not the empty message. */
+  loading?: boolean;
   minWidth?: number;
   sort?: Sort;
   onSort?: (key: string) => void;
@@ -43,7 +46,8 @@ export function onRowKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   }
 }
 
-export function DataTable<Row>({ columns, rows, rowKey, onRowClick, selectedKey, empty, minWidth, sort, onSort }: DataTableProps<Row>) {
+export function DataTable<Row>({ columns, rows, rowKey, onRowClick, selectedKey, empty, loading, minWidth, sort, onSort }: DataTableProps<Row>) {
+  if (loading && !rows.length) return <SkeletonRows label="Loading the rows…" rows={8} padded />;
   if (!rows.length) return <p className="m-0 px-4 py-6 text-ink-2">{empty ?? "Nothing to show yet."}</p>;
   return (
     <table className="w-full border-collapse" style={minWidth ? { minWidth } : undefined}>

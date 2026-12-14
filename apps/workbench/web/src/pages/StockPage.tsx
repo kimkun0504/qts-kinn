@@ -24,6 +24,7 @@ import { href } from "../lib/route";
 import { sortRows, useSort } from "../lib/sort";
 import { useLoad } from "../lib/useLoad";
 import { toggleWatch } from "../lib/watchlist";
+import { Skeleton } from "../components/ui/Skeleton";
 
 type Range = "3m" | "1y" | "3y" | "5y" | "all";
 type Source = "all" | StockTrade["source"];
@@ -561,6 +562,6 @@ export function StockPage({ symbol, permaticker, onOpen }: { symbol?: string; pe
         <EmptyState title={`No stock called ${symbol}`}>Search by ticker or company name. If the stock page itself is new, restart the Workbench server.</EmptyState>
       </>
     );
-  if (!data) return <p className="text-ink-2">Loading {symbol}…</p>;
+  if (!data) return <Skeleton label={`Loading ${symbol}…`} height={320} />;
   return <Stock key={key} page={data} on={permaticker && /^\d{4}-\d{2}-\d{2}$/.test(permaticker) ? permaticker : undefined} onOpen={onOpen} />;
 }

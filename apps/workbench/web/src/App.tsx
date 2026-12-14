@@ -27,6 +27,7 @@ import { Strategies } from "./pages/Strategies";
 import { StrategyPage } from "./pages/StrategyPage";
 import { Studies } from "./pages/Studies";
 import { Trials } from "./pages/Trials";
+import { Skeleton } from "./components/ui/Skeleton";
 
 // The Lab carries the code editor; it loads when first opened, so the other pages stay light.
 const Lab = lazy(() => import("./pages/Lab").then((module) => ({ default: module.Lab })));
@@ -283,13 +284,13 @@ export default function App() {
       <Shortcuts open={shortcuts} onClose={closeShortcuts} />
       <ErrorBoundary key={`${route.page}/${route.name ?? ""}`}>
         {route.page === "lab" ? (
-          <Suspense fallback={<p className="text-ink-2">Loading the Lab…</p>}>
+          <Suspense fallback={<Skeleton label="Loading the Lab…" stats={0} height={480} />}>
             <Lab name={route.name} runId={route.tab} onOpen={openLab} />
           </Suspense>
         ) : error ? (
           <EmptyState title="Could not load the Workbench">{error}</EmptyState>
         ) : !board ? (
-          <p className="text-ink-2">Loading…</p>
+          <Skeleton label="Loading the Workbench…" height={320} />
         ) : route.page === "home" ? (
           <Home key={version} board={board} runs={live} onOpen={openStrategy} />
         ) : route.page === "strategies" ? (

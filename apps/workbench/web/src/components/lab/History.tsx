@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { lab, type Version } from "../../lib/lab";
 import { Button } from "../ui/Button";
 import { when } from "./RunResults";
+import { SkeletonRows } from "../ui/Skeleton";
 
 interface HistoryProps {
   kind: "algorithms" | "library";
@@ -35,7 +36,7 @@ export function History({ kind, name, refresh, onRestore }: HistoryProps) {
   };
 
   if (failed) return <p className="m-0 px-4 py-6 text-[13px] text-ink-2">History needs the Workbench restarted once after the update.</p>;
-  if (!versions) return <p className="m-0 px-4 py-6 text-[13px] text-ink-2">Loading…</p>;
+  if (!versions) return <SkeletonRows label="Loading the earlier versions…" rows={5} padded />;
   if (!versions.length) return <p className="m-0 px-4 py-6 text-[13px] text-ink-2">No earlier versions yet. Each save keeps the one before it here.</p>;
   return (
     <ul className="m-0 list-none p-0">
@@ -55,7 +56,11 @@ export function History({ kind, name, refresh, onRestore }: HistoryProps) {
           </button>
           {open === v.version && (
             <div className="flex flex-col gap-2 px-4 pb-3">
-              <pre className="m-0 max-h-56 overflow-auto rounded-md bg-raised p-2.5 font-mono text-[12px] leading-relaxed whitespace-pre">{preview[v.version] ?? "Loading…"}</pre>
+              {preview[v.version] == null ? (
+                <SkeletonRows label="Loading this version…" rows={4} />
+              ) : (
+                <pre className="m-0 max-h-56 overflow-auto rounded-md bg-raised p-2.5 font-mono text-[12px] leading-relaxed whitespace-pre">{preview[v.version]}</pre>
+              )}
               <Button variant="primary" disabled={!preview[v.version]} onClick={() => preview[v.version] && onRestore(preview[v.version], v)} className="self-start">
                 Restore this version
               </Button>
